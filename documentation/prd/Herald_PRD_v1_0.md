@@ -30,7 +30,7 @@ This document replaces the [design draft](../../docs/superpowers/specs/2026-12-2
 | Deletion | Herald deletes only when a person clicks **Delete and warn**, then sends the member a warning DM |
 | Low risk | Daily summary at 6 pm Pacific, skipped when empty |
 | Overnight | High alerts ping on both Discord and Telegram at any hour |
-| Backup | Unclaimed high alerts ping the admin role after 10 minutes, and any admin can take them |
+| Backup | Unclaimed high alerts ping the admin list after 10 minutes, and any admin can take them. Admins choose which Discord roles are on that list. |
 | Privacy | Only flagged messages are stored, for 30 days |
 
 ## 3. How it works
@@ -94,14 +94,14 @@ Why: pricey item for free +40 · same message in 3+ channels +45 · asks for a D
 
 | ID | Requirement |
 |---|---|
-| HER-020 | Only the staff, media, and admin roles can act. Check roles on every click. |
+| HER-020 | Only people with a staff, media, or admin role can act. Check roles on every click. |
 | HER-021 | **I'll handle it** claims an alert. If two people click together, one wins and the other sees who has it. |
 | HER-022 | The claimer can release an alert. An admin can take over someone else's claim. |
 | HER-023 | Choosing an outcome on an unclaimed alert also claims it. On a claimed alert, only the claimer or an admin can choose one. |
 | HER-024 | **Delete and warn** asks for confirmation, deletes every listed copy, then sends one DM. |
 | HER-025 | If some copies can't be deleted, list them with links. Send the DM if at least one was deleted. |
 | HER-026 | If the DM can't be delivered, say so on the alert. |
-| HER-027 | Staff can right-click any message (long-press on a phone), choose Apps, then **Delete and warn**. This records an alert marked "Flagged by staff". |
+| HER-027 | Staff can right-click any message (long-press on a phone), choose Apps, then **Delete and warn**. This records an alert marked "Flagged by staff". It uses the same confirmation as the button, with an extra warning if the author has a staff, media, or admin role. |
 | HER-028 | If a flagged message disappears another way, mark the alert and offer **Send warning**. Never send it automatically, because the member may have deleted their own message. |
 | HER-029 | **False alarm** stops alerts for that person posting that same message for 30 days. |
 
@@ -111,7 +111,7 @@ Why: pricey item for free +40 · same message in 3+ channels +45 · asks for a D
 |---|---|
 | HER-030 | Send high alerts to one Telegram group with level, channel, reasons, and a link. Leave out the message text and member name. |
 | HER-031 | If Telegram fails, try 3 times over 3 minutes, then say so on the Discord alert. Herald works normally with no Telegram set up. |
-| HER-032 | If a high alert is unclaimed after 10 minutes, ping the admin role on Discord and send a second Telegram message. Do this once per alert. |
+| HER-032 | If a high alert is unclaimed after 10 minutes, ping every role on the admin list on Discord and send a second Telegram message. Do this once per alert. If someone gives up their claim after the 10-minute mark and admins haven't been pinged yet, ping them then. |
 
 ### Admin commands
 
@@ -120,7 +120,7 @@ These need the Manage Server permission, as in Chariot.
 | Command | Purpose |
 |---|---|
 | `/herald channels` | Add or remove watched channels with a picker (25 at a time, no overall limit) |
-| `/herald setup` | Set the staff channel, and the staff, media, admin, and trusted roles |
+| `/herald setup` | Set the staff channel, and pick one or more roles for each of the staff, media, admin, and trusted lists. Can be changed at any time. |
 | `/herald words` | Add, remove, or list harmful words, safe phrases, and known-good sites |
 | `/herald points` | View or change a rule's points |
 | `/herald trial` | Turn trial mode on or off |
@@ -373,7 +373,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 ```
 
-Set the `ExecStart` path to wherever `which node` points. Node must be installed system-wide, because `ProtectHome` blocks a copy installed with nvm in a home folder. The memory cap keeps a Herald fault from starving Chariot. If Chariot runs under pm2 or Docker, Herald can use the same tool with the same settings.
+Set the `ExecStart` path to wherever `which node` points. Node must be installed system-wide, because `ProtectHome` blocks a copy installed with nvm in a home folder. The memory cap keeps a Herald fault from starving Chariot.
 
 **First install**
 
@@ -407,7 +407,6 @@ None of these hold up building.
 - The harmful word list, with a level for each. Start with direct threats (high), slurs (medium), and explicit sexual terms (medium).
 - Which Discord roles count as staff, media, admin, and trusted.
 - The private staff channel, and a Telegram group with its bot.
-- How Chariot is run on the VPS (systemd, pm2, or Docker).
 
 ## 10. Known limits
 
