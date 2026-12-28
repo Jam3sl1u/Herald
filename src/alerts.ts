@@ -181,6 +181,12 @@ export class Alerts {
     return channel;
   }
 
+  /** Posts plain text in the staff channel without pinging anyone. Posting the same nonce again soon after does nothing. */
+  async postToStaff(content: string, nonce: string) {
+    const channel = await this.channel(this.store.get('staffChannelId'));
+    await channel.send({ content, allowedMentions: { parse: [] }, nonce, enforceNonce: true });
+  }
+
   /** Medium alerts ping media. High alerts ping staff and media. */
   private rolesFor(level: Level) {
     return [...new Set([...(level === 'high' ? this.store.get('staffRoles') : []), ...this.store.get('mediaRoles')])];

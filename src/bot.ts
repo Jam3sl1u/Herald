@@ -6,6 +6,7 @@ import type { Config } from './config.js';
 import { Jobs } from './jobs.js';
 import { SetupError, log } from './log.js';
 import { Store } from './store.js';
+import { postSummary } from './summary.js';
 import { Telegram } from './telegram.js';
 import { Watcher } from './watch.js';
 
@@ -43,8 +44,9 @@ export class Bot {
       'posting alerts': () => this.alerts.retry(),
       'backup pings': () => this.alerts.backupPings(),
       'sending to Telegram': () => this.alerts.sendTelegrams(),
+      'daily summary': () => postSummary(store, this.alerts, config.guildId, now()),
     });
-    this.commands = new Commands(store, config.telegram !== null);
+    this.commands = new Commands(store, config.telegram !== null, now);
     client.on(Events.Error, error => log.error('Discord connection', error));
     client.on(Events.ShardReady, () => this.connect());
     client.on(Events.ShardResume, () => { this.connected = true; });
@@ -68,6 +70,7 @@ export class Bot {
   /** Resolves once Herald is connected, has found its server and has registered its commands. */
   async start() {
     this.store.closeUnfinishedWarnings();
+    if (this.store.get('trial') && !this.store.get('trialSince')) this.store.set('trialSince', this.now());
     const ready = new Promise<void>(resolve => this.client.once(Events.ClientReady, () => resolve()));
     await this.client.login(this.config.token);
     await ready;

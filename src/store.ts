@@ -50,12 +50,15 @@ export type Settings = {
   admins: string[];
   points: Partial<Record<PointRule, number>>;
   trial: boolean;
+  trialSince: number | null;
+  /** The last daily summary: its Pacific date, and when it was made. */
+  lastSummary: { date: string; at: number } | null;
   /** When Herald was last connected and up to date. */
   lastSeenAt: number | null;
   /** How the last Telegram message went. `error` is null when it worked. */
   lastTelegram: { at: number; error: string | null } | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null, lastTelegram: null };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, lastSeenAt: null, lastTelegram: null };
 
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };
@@ -167,6 +170,13 @@ export class Store {
   synced(id: number, announced: Level) { this.run('UPDATE alerts SET pinged_level = ?, dirty = 0 WHERE id = ?', announced, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
+
+  // Summary
+
+  private many(sql: string, ...values: unknown[]) { return (this.db.prepare(sql).all(...values) as Row[]).map(toAlert); }
+  lowAlerts(after: number, upTo: number) { return this.many(`SELECT * FROM alerts WHERE level = 'low' AND created_at > ? AND created_at <= ? ORDER BY id`, after, upTo); }
+  /** Alerts Herald made itself, not ones staff flagged by hand. */
+  alertsSince(after: number) { return this.many('SELECT * FROM alerts WHERE flagged_by IS NULL AND created_at > ? ORDER BY id', after); }
 
   // Backup ping
 
