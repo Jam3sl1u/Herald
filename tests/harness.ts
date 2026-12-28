@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { Bot, createClient } from '../src/bot.js';
+import type { Config } from '../src/config.js';
 import { Store } from '../src/store.js';
 import { FakeDiscord, GUILD_ID, type Member } from './fake-discord.js';
 
@@ -11,14 +12,14 @@ import { FakeDiscord, GUILD_ID, type Member } from './fake-discord.js';
  * Starts Herald against a fake Discord. `prepare` runs first, to create roles and channels.
  * The test fails if Herald logs an error, unless `expectErrors` is set.
  */
-export async function startHerald<T extends object>(t: TestContext, prepare: (fake: FakeDiscord, store: Store) => T, { expectErrors = false } = {}) {
+export async function startHerald<T extends object>(t: TestContext, prepare: (fake: FakeDiscord, store: Store) => T, { expectErrors = false, telegram = null as Config['telegram'] } = {}) {
   const errors: string[] = [];
   t.mock.method(console, 'error', (...parts: unknown[]) => { errors.push(parts.join(' ')); });
   t.mock.method(console, 'log', () => undefined);
   const fake = await FakeDiscord.start();
   const folder = mkdtempSync(join(tmpdir(), 'herald-test-'));
   const dbPath = join(folder, 'herald.db');
-  const open = (store: Store) => new Bot({ token: 'token', guildId: GUILD_ID, dbPath, telegram: null }, createClient(fake.options), store, () => fake.now());
+  const open = (store: Store) => new Bot({ token: 'token', guildId: GUILD_ID, dbPath, telegram }, createClient(fake.options), store, () => fake.now());
   const store = new Store(dbPath);
   const world = {
     fake, store, errors, ...prepare(fake, store), bot: open(store),
@@ -51,7 +52,7 @@ export async function settled(fake: FakeDiscord, bot: Bot) {
 }
 
 /** A ready-to-use server: two watched channels, a private staff channel, roles, and trial mode off. */
-export function watchedServer(t: TestContext, { trial = false, expectErrors = false, prepare = (_: FakeDiscord, __: Store) => {} } = {}) {
+export function watchedServer(t: TestContext, { trial = false, expectErrors = false, telegram = null as Config['telegram'], prepare = (_: FakeDiscord, __: Store) => {} } = {}) {
   return startHerald(t, (fake, store) => {
     const staffRole = fake.role('Staff');
     const mediaRole = fake.role('Media');
@@ -67,7 +68,7 @@ export function watchedServer(t: TestContext, { trial = false, expectErrors = fa
     store.watch([world.rides, world.drivers]);
     prepare(fake, store);
     return world;
-  }, { expectErrors });
+  }, { expectErrors, telegram });
 }
 
 /** Posts a message and returns the alert it makes. */
