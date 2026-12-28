@@ -170,12 +170,13 @@ export class Store {
 
   /** Asks for a Telegram message about an alert. */
   queueTelegram(id: number, at: number) { this.run(`UPDATE alerts SET telegram = 'pending', telegram_tries = 0, telegram_next_at = ? WHERE id = ?`, at, id); }
-  telegramDue(now: number) { return this.db.prepare(`SELECT id FROM alerts WHERE telegram = 'pending' AND telegram_next_at <= ? ORDER BY id`).pluck().all(now) as number[]; }
+  telegramDue(now: number) { return this.db.prepare(`SELECT id FROM alerts WHERE telegram = 'pending' AND telegram_next_at <= ? ORDER BY telegram_next_at, id`).pluck().all(now) as number[]; }
   /** Records one try. After the last one, the alert says that Telegram failed. */
   telegramTried(id: number, sent: boolean, nextAt: number) {
     this.run(`UPDATE alerts SET telegram_tries = telegram_tries + 1, telegram_next_at = ?, telegram = CASE WHEN ? THEN 'sent' WHEN telegram_tries >= 2 THEN 'failed' ELSE 'pending' END WHERE id = ?`, nextAt, sent ? 1 : 0, id);
     this.run(`UPDATE alerts SET dirty = 1 WHERE id = ? AND telegram = 'failed'`, id);
   }
+  telegramLater(id: number, at: number) { this.run('UPDATE alerts SET telegram_next_at = ? WHERE id = ?', at, id); }
   dropTelegram(id: number) { this.run('UPDATE alerts SET telegram = NULL WHERE id = ?', id); }
 
   /** Flagged messages in a channel that still exist as far as Herald knows. */

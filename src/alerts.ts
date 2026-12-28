@@ -44,6 +44,7 @@ export const buttonRow = (...buttons: ButtonBuilder[]) => new ActionRowBuilder<B
 export class Alerts {
   private readonly running = new Map<string, Promise<unknown>>();
   private readonly waiting = new Map<number, Promise<unknown>>();
+  private telegramOpensAt = 0;
 
   constructor(private readonly client: Client, private readonly store: Store, private readonly guildId: string,
     private readonly telegram: Telegram | null, private readonly now: () => number) {}
@@ -58,8 +59,10 @@ export class Alerts {
     if (this.store.alert(id)?.telegram === 'pending') void this.sendTelegram(id);
   }
 
-  /** Sends every Telegram message that is due. */
-  async sendTelegrams() { for (const id of this.store.telegramDue(this.now())) await this.sendTelegram(id); }
+  /** Sends the Telegram messages that are due. Stops at the first problem, so a slow Telegram can't hold up the other jobs. */
+  async sendTelegrams() {
+    for (const id of this.store.telegramDue(this.now())) if (!(await this.sendTelegram(id))) return;
+  }
 
   /** Tries again for every post that is missing or out of date. */
   async retry() {
@@ -123,19 +126,26 @@ export class Alerts {
     return alert !== null && JSON.stringify(this.render(alert)) !== JSON.stringify(sent);
   }
 
-  private async sendTelegram(id: number) {
+  /** Returns false when Telegram isn't taking messages right now. */
+  private async sendTelegram(id: number): Promise<boolean> {
+    let working = true;
     const error = await this.inTurn(`telegram ${id}`, async () => {
       const alert = this.store.alert(id);
       if (!this.telegram || alert?.telegram !== 'pending' || alert.telegramNextAt! > this.now()) return;
       if (alert.status === 'deleted') return this.store.dropTelegram(id);
+      if (this.telegramOpensAt > this.now()) { working = false; return; }
       const failure = await this.telegram.send(this.telegramText(alert));
+      working = !failure;
+      // Being asked to wait is not a failed try. Telegram allows about 20 messages a minute in a group.
+      if (failure?.retryAfterMs) this.store.telegramLater(id, this.telegramOpensAt = this.now() + failure.retryAfterMs);
       // A little under a minute, so the next one-minute round picks it up.
-      this.store.telegramTried(id, !failure, this.now() + Math.max(50_000, failure?.retryAfterMs ?? 0));
+      else this.store.telegramTried(id, !failure, this.now() + 50_000);
       this.store.set('lastTelegram', { at: this.now(), error: failure && describeError(failure) });
       if (failure) log.error(`Sending alert ${id} to Telegram`, failure);
     });
     if (error) log.error(`Sending alert ${id} to Telegram`, error);
     if (this.store.alert(id)?.telegram === 'failed') await this.sync(id);
+    return working;
   }
 
   /** Leaves out the message and the member's name, because Telegram is outside the server. */

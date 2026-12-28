@@ -1,6 +1,6 @@
 import type { Config } from './config.js';
 
-/** Why a message wasn't sent. Holds codes only, because the address contains the bot's token. */
+/** Why a message wasn't sent, and how long Telegram said to wait. Holds codes only, because the address contains the bot's token. */
 export type TelegramFailure = { status?: number; code?: string; retryAfterMs?: number };
 
 export class Telegram {
@@ -19,8 +19,9 @@ export class Telegram {
         signal: AbortSignal.timeout(10_000),
       });
       if (response.ok) return null;
-      const answer = await response.json().catch(() => null) as { parameters?: { retry_after?: number } } | null;
-      return { status: response.status, retryAfterMs: (answer?.parameters?.retry_after ?? 0) * 1000 };
+      const answer = await response.json().catch(() => null) as { parameters?: { retry_after?: unknown } } | null;
+      const wait = Number(answer?.parameters?.retry_after);
+      return { status: response.status, ...(wait > 0 ? { retryAfterMs: Math.min(wait, 3600) * 1000 } : {}) };
     } catch {
       return { code: 'NO_ANSWER' };
     }
