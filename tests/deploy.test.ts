@@ -34,7 +34,8 @@ describe('finding Node', () => {
     assert.match(stderr, new RegExp(`Node v${version} is too old`));
   });
   test('says so when Node is missing', t => {
-    const { status, stderr } = shell(t, 'find_node');
+    // Some versions of readlink answer with the current folder when given nothing.
+    const { status, stderr } = shell(t, 'find_node', { readlink: 'echo "$FOLDER"' });
     assert.equal(status, 1);
     assert.match(stderr, /Node isn't installed/);
   });

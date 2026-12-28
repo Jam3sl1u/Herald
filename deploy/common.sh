@@ -12,8 +12,8 @@ require_root() { [[ $EUID -eq 0 ]] || fail "Run this with sudo."; }
 # Prints the real path of a Node that the service can use.
 find_node() {
   local node
-  node=$(readlink -f "$(command -v node || true)") || true
-  [[ -x $node ]] || fail "Node isn't installed. Install Node 22.14 or newer for the whole system."
+  node=$(command -v node) || fail "Node isn't installed. Install Node 22.14 or newer for the whole system."
+  node=$(readlink -f "$node")
   # The service can't see home folders, which is where nvm puts Node.
   case $node in /home/* | /root/*) fail "Node is in a home folder ($node). Install it for the whole system instead." ;; esac
   "$node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 14) ? 0 : 1)' ||
