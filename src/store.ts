@@ -50,8 +50,10 @@ export type Settings = {
   trial: boolean;
   /** When Herald was last connected and up to date. */
   lastSeenAt: number | null;
+  /** How the last Telegram message went. `error` is null when it worked. */
+  lastTelegram: { at: number; error: string | null } | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null, lastTelegram: null };
 
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };
@@ -163,6 +165,18 @@ export class Store {
   synced(id: number, announced: Level) { this.run('UPDATE alerts SET pinged_level = ?, dirty = 0 WHERE id = ?', announced, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
+
+  // Telegram
+
+  /** Asks for a Telegram message about an alert. */
+  queueTelegram(id: number, at: number) { this.run(`UPDATE alerts SET telegram = 'pending', telegram_tries = 0, telegram_next_at = ? WHERE id = ?`, at, id); }
+  telegramDue(now: number) { return this.db.prepare(`SELECT id FROM alerts WHERE telegram = 'pending' AND telegram_next_at <= ? ORDER BY id`).pluck().all(now) as number[]; }
+  /** Records one try. After the last one, the alert says that Telegram failed. */
+  telegramTried(id: number, sent: boolean, nextAt: number) {
+    this.run(`UPDATE alerts SET telegram_tries = telegram_tries + 1, telegram_next_at = ?, telegram = CASE WHEN ? THEN 'sent' WHEN telegram_tries >= 2 THEN 'failed' ELSE 'pending' END WHERE id = ?`, nextAt, sent ? 1 : 0, id);
+    this.run(`UPDATE alerts SET dirty = 1 WHERE id = ? AND telegram = 'failed'`, id);
+  }
+  dropTelegram(id: number) { this.run('UPDATE alerts SET telegram = NULL WHERE id = ?', id); }
 
   /** Flagged messages in a channel that still exist as far as Herald knows. */
   messagesIn(channelId: string) { return this.db.prepare('SELECT message_id FROM alert_messages WHERE channel_id = ? AND removed_at IS NULL').pluck().all(channelId) as string[]; }

@@ -1,9 +1,10 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError, EmbedBuilder, escapeMarkdown, messageLink, type Client, type MessageCreateOptions } from 'discord.js';
-import { SetupError, log } from './log.js';
+import { SetupError, describeError, log } from './log.js';
 import { RULE_LABELS } from './rules.js';
 import { isHigher, type Level } from './score.js';
 import type { Alert, SavedCopy, Store } from './store.js';
-import { plural } from './text.js';
+import type { Telegram } from './telegram.js';
+import { listOf, plural } from './text.js';
 
 const LOOK: Record<Level, { icon: string; color: number }> = { high: { icon: '🔴', color: 0xd93025 }, medium: { icon: '🟠', color: 0xf29900 }, low: { icon: '🟡', color: 0xfdd663 } };
 const WARNING_RESULT = {
@@ -41,32 +42,38 @@ export const buttonRow = (...buttons: ButtonBuilder[]) => new ActionRowBuilder<B
 
 /** Keeps the staff channel in step with the saved alerts. */
 export class Alerts {
-  private readonly running = new Map<number, Promise<unknown>>();
+  private readonly running = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly client: Client, private readonly store: Store, private readonly guildId: string) {}
+  constructor(private readonly client: Client, private readonly store: Store, private readonly guildId: string,
+    private readonly telegram: Telegram | null, private readonly now: () => number) {}
 
   async idle() { while (this.running.size) await Promise.all(this.running.values()); }
 
   /** Posts an alert or updates its post. A failure is logged, and tried again every minute. */
   async sync(id: number) {
-    const error = await this.inTurn(id);
+    const error = await this.inTurn(`post ${id}`, () => this.write(id));
     if (error) log.error(`Posting alert ${id}`, error);
+    // Afterwards, so the message can link to the post. In the background, so a slow Telegram holds nothing up.
+    if (this.store.alert(id)?.telegram === 'pending') void this.sendTelegram(id);
   }
+
+  /** Sends every Telegram message that is due. */
+  async sendTelegrams() { for (const id of this.store.telegramDue(this.now())) await this.sendTelegram(id); }
 
   /** Tries again for every post that is missing or out of date. */
   async retry() {
     const errors = [];
-    for (const id of this.store.unsynced()) errors.push(await this.inTurn(id));
+    for (const id of this.store.unsynced()) errors.push(await this.inTurn(`post ${id}`, () => this.write(id)));
     const failed = errors.filter(Boolean);
     if (failed.length) log.error(`Posting ${plural(failed.length, 'alert')}`, failed[0]);
   }
 
-  /** One update at a time per alert, so an older one can't land last. Resolves to the error, if any. */
-  private inTurn(id: number): Promise<unknown> {
-    const turn = (this.running.get(id) ?? Promise.resolve()).then(() => this.write(id)).then(() => null, error => error ?? new Error()).finally(() => {
-      if (this.running.get(id) === turn) this.running.delete(id);
+  /** Runs work with the same name one at a time, so an older update can't land last. Resolves to the error, if any. */
+  private inTurn(name: string, work: () => Promise<void>): Promise<unknown> {
+    const turn = (this.running.get(name) ?? Promise.resolve()).then(work).then(() => null, error => error ?? new Error()).finally(() => {
+      if (this.running.get(name) === turn) this.running.delete(name);
     });
-    this.running.set(id, turn);
+    this.running.set(name, turn);
     return turn;
   }
 
@@ -74,7 +81,9 @@ export class Alerts {
     let alert = this.store.alert(id);
     if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
-    const roles = isNews && !alert.flaggedBy && !this.store.get('trial') ? this.rolesFor(alert.level) : [];
+    const tellPeople = isNews && !alert.flaggedBy && !this.store.get('trial');
+    if (tellPeople && this.telegram && alert.level === 'high' && !alert.telegram) this.store.queueTelegram(id, this.now());
+    const roles = tellPeople ? this.rolesFor(alert.level) : [];
     const mentions = roles.map(role => `<@&${role}>`).join(' ');
     const allowedMentions = { parse: [], roles };
 
@@ -95,6 +104,33 @@ export class Alerts {
     // If Discord saved an earlier try but its answer was lost, the nonce returns that post instead of making a second one.
     const post = await channel.send({ ...this.render(alert), content: mentions || undefined, allowedMentions, nonce: `alert-${id}${isNews ? '' : '-again'}`, enforceNonce: true });
     this.store.posted(id, channel.id, post.id, alert.level);
+  }
+
+  private async sendTelegram(id: number) {
+    const error = await this.inTurn(`telegram ${id}`, async () => {
+      const alert = this.store.alert(id);
+      if (!this.telegram || alert?.telegram !== 'pending' || alert.telegramNextAt! > this.now()) return;
+      if (alert.status === 'deleted') return this.store.dropTelegram(id);
+      const failure = await this.telegram.send(this.telegramText(alert));
+      // A little under a minute, so the next one-minute round picks it up.
+      this.store.telegramTried(id, !failure, this.now() + Math.max(50_000, failure?.retryAfterMs ?? 0));
+      this.store.set('lastTelegram', { at: this.now(), error: failure && describeError(failure) });
+      if (failure) log.error(`Sending alert ${id} to Telegram`, failure);
+    });
+    if (error) log.error(`Sending alert ${id} to Telegram`, error);
+    if (this.store.alert(id)?.telegram === 'failed') await this.sync(id);
+  }
+
+  /** Leaves out the message and the member's name, because Telegram is outside the server. */
+  private telegramText(alert: Alert) {
+    const copies = this.store.copies(alert.id);
+    const names = [...new Set(copies.map(copy => copy.channelId))].map(id => `#${this.channelName(id)}`);
+    const shown = names.length > 5 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
+    return [
+      `🔴 High alert in ${listOf(shown)}`,
+      `Why: ${alert.reasons.map(reason => RULE_LABELS[reason.rule]).join(', ')}`,
+      alert.staffMessageId ? messageLink(alert.staffChannelId!, alert.staffMessageId, this.guildId) : messageLink(copies[0].channelId, copies[0].messageId, this.guildId),
+    ].join('\n');
   }
 
   private async channel(id: string | null) {
@@ -125,6 +161,7 @@ export class Alerts {
         ...this.outcome(alert, copies),
         alert.status !== 'deleted' && !left.length && '🗑️ The message is already gone. Herald didn\'t delete it.',
         alert.status === 'claimed' && `👤 <@${alert.claimedBy}> is taking care of this`,
+        alert.telegram === 'failed' && "📵 The Telegram message couldn't be sent",
         alert.edited && '✏️ Edited after it was posted',
       ].filter(Boolean).join('\n'))
       .setFooter({ text: `Alert ${alert.id}${this.store.get('trial') ? ' · Trial mode: nobody was pinged' : ''}` })

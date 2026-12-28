@@ -221,11 +221,13 @@ export class Commands {
     const { store } = this;
     const watched = store.watched();
     const staffChannel = store.get('staffChannelId');
+    const last = store.get('lastTelegram');
     const problems = await this.problems(guild);
+    if (this.telegram && last?.error) problems.push(`The last Telegram message failed (${last.error}). Check the bot token and group.`);
     return [
       '**Herald status**',
       `Trial mode: ${store.get('trial') ? 'on. Alerts post, but nobody is pinged.' : 'off'}`,
-      `Telegram: ${this.telegram ? 'set up' : 'not set up'}`,
+      `Telegram: ${!this.telegram ? 'not set up' : !last ? 'set up. Nothing sent yet.' : last.error ? 'set up, but failing' : `set up. Last message sent <t:${Math.floor(last.at / 1000)}:R>.`}`,
       `Staff channel: ${channels(staffChannel ? [staffChannel] : [])}`,
       `Staff roles: ${roles(store.get('staffRoles'))}`,
       `Media roles: ${roles(store.get('mediaRoles'))}`,
