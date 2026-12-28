@@ -97,7 +97,7 @@ export class Alerts {
       .setColor(LOOK[alert.level].color)
       .setTitle(`${LOOK[alert.level].icon} ${alert.level.toUpperCase()} (${alert.score})`)
       .setDescription([
-        `<@${alert.authorId}> (${escapeMarkdown(alert.authorName ?? 'unknown')}) · ${joined} · ${plural(this.store.earlierAlerts(alert.id), 'earlier alert')} in 30 days`,
+        `<@${alert.authorId}> (${escapeMarkdown(alert.authorName ?? 'unknown', { maskedLink: true })}) · ${joined} · ${plural(this.store.earlierAlerts(alert.id), 'earlier alert')} in 30 days`,
         codeBox(alert.content ?? ''),
         `**Why:** ${reasons.join(' · ')}`,
       ].join('\n'))
