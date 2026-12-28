@@ -11,14 +11,14 @@ describe('the real program', { concurrency: 3 }, () => {
     const { fake, program, sam, rides, drivers, alerts, waitForAlerts } = await watchingProgram(t);
     fake.post(sam, rides, SCAM);
     await waitForAlerts(1);
-    program.advance(4 * 60_000);
+    await program.advance(4 * 60_000);
     fake.post(sam, drivers, SCAM);
     await until(() => /2 times in 2 channels/.test(copies(alerts()[0])), 'the second copy');
     await program.restart();
-    program.advance(4 * 60_000);
+    await program.advance(4 * 60_000);
     fake.post(sam, rides, SCAM);
     await until(() => /3 times in 2 channels/.test(copies(alerts()[0])), 'the third copy');
-    program.advance(11 * 60_000);
+    await program.advance(11 * 60_000);
     fake.post(sam, rides, SCAM);
     assert.equal((await waitForAlerts(2)).length, 2);
   });
