@@ -24,7 +24,8 @@ describe('the real program', { concurrency: 3 }, () => {
     const alerts = await waitForAlerts(3);
     await until(() => telegram.delivered.length, 'the Telegram message');
     assert.equal(telegram.received.length, 1);
-    assert.ok(telegram.delivered[0].includes(alerts[2].id));
+    const second = alerts.find(alert => alert.embeds[0].description.includes(`${SCAM} two`));
+    assert.ok(telegram.delivered[0].includes(second.id));
     assert.doesNotMatch(telegram.delivered[0], /nitro|Samwise|dlscord/);
   });
 
