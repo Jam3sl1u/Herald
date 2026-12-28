@@ -28,7 +28,7 @@ describe('what gets checked', () => {
     assert.match(everything(embed), /money bait \+30/);
     assert.match(everything(embed), /moves people to text, email or another app \+25/);
     assert.ok(everything(alert.components).includes(`https://discord.com/channels/${GUILD_ID}/${rides}/${id}`));
-    assert.equal(store.alertForMessage(id)!.staffMessageId, alert.id);
+    await until(() => store.alertForMessage(id)!.staffMessageId === alert.id, 'the post to be recorded');
   });
 
   test('ignores bots, webhooks, system messages, other channels and the staff channel', async t => {
