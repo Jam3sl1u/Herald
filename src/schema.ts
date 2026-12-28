@@ -53,4 +53,7 @@ CREATE TABLE alert_messages (
   removed_at INTEGER
 );
 CREATE INDEX messages_by_alert ON alert_messages (alert_id);
+`, `
+-- escalated_at is when nobody had taken the alert in time. This is when the ping about it got through.
+ALTER TABLE alerts ADD COLUMN backup_pinged_at INTEGER;
 `];

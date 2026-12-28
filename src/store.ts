@@ -32,7 +32,9 @@ export type Alert = {
   telegramTries: number;
   telegramNextAt: number | null;
   highSince: number | null;
+  /** When nobody had taken it in time, and when the ping about that got through. */
   escalatedAt: number | null;
+  backupPingedAt: number | null;
   createdAt: number;
   lastCopyAt: number;
 };
@@ -165,6 +167,17 @@ export class Store {
   synced(id: number, announced: Level) { this.run('UPDATE alerts SET pinged_level = ?, dirty = 0 WHERE id = ?', announced, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
+
+  // Backup ping
+
+  /** Marks high alerts that nobody has taken since `before`, and returns them. Each alert is returned once. */
+  escalate(before: number, now: number) {
+    return this.db.prepare(`UPDATE alerts SET escalated_at = ? WHERE level = 'high' AND status = 'open' AND flagged_by IS NULL AND escalated_at IS NULL AND high_since <= ? RETURNING id`).pluck().all(now, before) as number[];
+  }
+  /** Marked alerts whose ping hasn't got through, unless someone has them now. */
+  backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
+  /** Also used in trial mode, so that ending the trial doesn't ping about old alerts. */
+  backupPinged(id: number, now: number) { this.run('UPDATE alerts SET escalated_at = coalesce(escalated_at, ?), backup_pinged_at = ? WHERE id = ?', now, now, id); }
 
   // Telegram
 
