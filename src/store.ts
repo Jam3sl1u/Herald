@@ -48,8 +48,10 @@ export type Settings = {
   admins: string[];
   points: Partial<Record<PointRule, number>>;
   trial: boolean;
+  /** When Herald was last connected and up to date. */
+  lastSeenAt: number | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null };
 
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };

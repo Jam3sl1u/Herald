@@ -1,5 +1,6 @@
-import { ChannelType, type GuildMember, type Message } from 'discord.js';
+import { ChannelType, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { Alerts } from './alerts.js';
+import { messagesSince } from './catch-up.js';
 import { fingerprint } from './clean.js';
 import { log } from './log.js';
 import { REPEAT_WINDOW_MS, RepeatTracker } from './repeats.js';
@@ -23,14 +24,34 @@ type Content = ReturnType<typeof read>;
 /** Checks messages in watched channels, one at a time, and turns risky ones into alerts. */
 export class Watcher {
   private readonly repeats = new RepeatTracker();
-  private queue = Promise.resolve();
+  private queue: Promise<unknown> = Promise.resolve();
+  private gaps = 0;
 
   constructor(private readonly store: Store, private readonly alerts: Alerts, private readonly guildId: string, private readonly now: () => number) {}
 
+  /** True until every message from before the last connection has been checked. */
+  get catchingUp() { return this.gaps > 0; }
   idle() { return this.queue; }
 
   /** Puts a message in line. One at a time, so two copies arriving together can't make two alerts. */
   add(message: Message, edited = false) { this.enqueue(() => this.check(message, edited)); }
+
+  /** Checks everything posted since a time. New messages wait in line behind it. */
+  catchUp(guild: Guild, since: number) {
+    this.gaps++;
+    this.enqueue(async () => {
+      try {
+        for (const message of await messagesSince(guild, this.store.watched(), since)) {
+          if (!this.watches(message)) continue;
+          // Fetched messages don't say when their author joined. People who left stay unknown.
+          await guild.members.fetch(message.author.id).catch(() => null);
+          this.check(message, false);
+        }
+      } finally {
+        this.gaps--;
+      }
+    });
+  }
 
   /** Notes messages that were deleted. In the same line, so a deletion can't overtake its message. */
   removed(messageIds: string[]) {
@@ -47,7 +68,7 @@ export class Watcher {
     return this.save(message, member, content, { ...result, level: 'medium' }, [copy], by);
   }
 
-  private enqueue(task: () => void) {
+  private enqueue(task: () => unknown) {
     this.queue = this.queue.then(task).catch(error => log.error('Checking a message', error));
   }
 
