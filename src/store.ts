@@ -162,6 +162,9 @@ export class Store {
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
 
+  /** Flagged messages in a channel that still exist as far as Herald knows. */
+  messagesIn(channelId: string) { return this.db.prepare('SELECT message_id FROM alert_messages WHERE channel_id = ? AND removed_at IS NULL').pluck().all(channelId) as string[]; }
+
   /** Notes that a flagged message no longer exists. Returns its alert the first time, otherwise null. */
   markRemoved(messageId: string, at: number): number | null {
     return this.db.transaction(() => {

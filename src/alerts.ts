@@ -35,7 +35,7 @@ export function codeBox(text: string): string {
 export const isGone = (error: unknown) => error instanceof DiscordAPIError && (error.code === 10008 || error.code === 10003);
 
 /** A button that `Actions` handles. `about` is the person the click concerns, if it matters. */
-export const button = (style: 'Primary' | 'Secondary' | 'Danger', label: string, action: string, alertId: number, about = '') =>
+export const button = (style: 'Primary' | 'Secondary' | 'Danger', label: string, action: string, alertId: number | string, about = '') =>
   new ButtonBuilder().setStyle(ButtonStyle[style]).setLabel(label).setCustomId(`alert:${action}:${alertId}:${about}`);
 export const buttonRow = (...buttons: ButtonBuilder[]) => new ActionRowBuilder<ButtonBuilder>().addComponents(buttons);
 
@@ -74,7 +74,7 @@ export class Alerts {
     let alert = this.store.alert(id);
     if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
-    const roles = isNews && !this.store.get('trial') ? this.rolesFor(alert.level) : [];
+    const roles = isNews && !alert.flaggedBy && !this.store.get('trial') ? this.rolesFor(alert.level) : [];
     const mentions = roles.map(role => `<@&${role}>`).join(' ');
     const allowedMentions = { parse: [], roles };
 
@@ -111,27 +111,29 @@ export class Alerts {
 
   private render(alert: Alert): Pick<MessageCreateOptions, 'embeds' | 'components'> {
     const copies = this.store.copies(alert.id);
+    const left = copies.filter(copy => !copy.removedAt);
     const joined = alert.joinedAt === null ? 'time in the server unknown' : `in the server ${timeInServer(alert.joinedAt, alert.createdAt)}`;
     const reasons = alert.reasons.map(reason => RULE_LABELS[reason.rule] + ('points' in reason ? ` +${reason.points}` : ''));
     const embed = new EmbedBuilder()
       .setColor(LOOK[alert.level].color)
-      .setTitle(`${LOOK[alert.level].icon} ${alert.level.toUpperCase()} (${alert.score})`)
+      .setTitle(alert.flaggedBy ? '🚩 Flagged by staff' : `${LOOK[alert.level].icon} ${alert.level.toUpperCase()} (${alert.score})`)
       .setDescription([
         `<@${alert.authorId}> (${escapeMarkdown(alert.authorName ?? 'unknown')}) · ${joined} · ${plural(this.store.earlierAlerts(alert.id), 'earlier alert')} in 30 days`,
-        codeBox(alert.content ?? ''),
-        `**Why:** ${reasons.join(' · ')}`,
+        codeBox(alert.content || '(no text)'),
+        alert.flaggedBy && `🚩 Flagged by <@${alert.flaggedBy}>`,
+        reasons.length > 0 && `**Why:** ${reasons.join(' · ')}`,
         ...this.outcome(alert, copies),
+        alert.status !== 'deleted' && !left.length && '🗑️ The message is already gone. Herald didn\'t delete it.',
         alert.status === 'claimed' && `👤 <@${alert.claimedBy}> is taking care of this`,
         alert.edited && '✏️ Edited after it was posted',
       ].filter(Boolean).join('\n'))
       .setFooter({ text: `Alert ${alert.id}${this.store.get('trial') ? ' · Trial mode: nobody was pinged' : ''}` })
       .setTimestamp(alert.createdAt);
-    const left = copies.filter(copy => !copy.removedAt);
     if (alert.status === 'deleted') {
       if (left.length && alert.warning !== 'pending') embed.addFields({ name: `⚠ Couldn't delete ${plural(left.length, 'copy', 'copies')}`, value: this.links(left) });
-    } else if (copies.length > 1) embed.addFields({ name: `⚠ Posted ${copies.length} times in ${plural(new Set(copies.map(copy => copy.channelId)).size, 'channel')}`, value: this.links(copies) });
+    } else if (copies.length > 1) embed.addFields({ name: `⚠ Posted ${copies.length} times in ${plural(new Set(copies.map(copy => copy.channelId)).size, 'channel')}`, value: [this.links(left), left.length < copies.length && `${copies.length - left.length} already gone`].filter(Boolean).join(' · ') });
     const buttons: ButtonBuilder[] = [];
-    if (alert.status !== 'deleted') buttons.push(button('Danger', 'Delete and warn', 'delete', alert.id));
+    if (alert.status !== 'deleted') buttons.push(left.length ? button('Danger', 'Delete and warn', 'delete', alert.id) : button('Danger', 'Send warning', 'delete', alert.id));
     if (alert.status === 'open') buttons.push(button('Primary', "I'll take care of it", 'claim', alert.id));
     if (alert.status === 'claimed') buttons.push(button('Secondary', 'Hand it back', 'back', alert.id));
     if (left.length && alert.status !== 'deleted') buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Open message').setURL(messageLink(left[0].channelId, left[0].messageId, this.guildId)));
@@ -142,7 +144,11 @@ export class Alerts {
   private outcome(alert: Alert, copies: SavedCopy[]): string[] {
     if (alert.status !== 'deleted') return [];
     if (alert.warning === 'pending') return [`🗑️ <@${alert.deletedBy}> is deleting this and warning the member…`];
-    return [`🗑️ <@${alert.deletedBy}> deleted ${plural(copies.filter(copy => copy.removedAt).length, 'copy', 'copies')}`, WARNING_RESULT[alert.warning!]];
+    // Copies removed before the confirmation were deleted by someone else.
+    const byHerald = copies.filter(copy => copy.removedAt && copy.removedAt >= alert.deletedAt!).length;
+    const before = copies.filter(copy => copy.removedAt).length - byHerald;
+    const done = byHerald ? `deleted ${plural(byHerald, 'copy', 'copies')}${before ? `. ${before} already gone` : ''}` : 'sent a warning. The message was already gone.';
+    return [`🗑️ <@${alert.deletedBy}> ${done}`, WARNING_RESULT[alert.warning!]];
   }
 
   /** The channel's name, for people who can't open a link to it. */
