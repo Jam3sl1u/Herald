@@ -33,6 +33,7 @@ export class Bot {
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
     client.on(Events.MessageCreate, message => this.watcher.add(message));
+    client.on(Events.MessageUpdate, (_, message) => { if (!message.partial) this.watcher.add(message, true); });
     client.on(Events.InteractionCreate, interaction => void this.interact(interaction));
     client.on(Events.ChannelDelete, channel => { store.unwatch([channel.id]); });
   }
@@ -52,12 +53,18 @@ export class Bot {
   /** Runs the once-a-minute work now. */
   tick() { return this.jobs.run(); }
 
+  /** Resolves once Herald has finished everything it started. */
+  async idle() {
+    await this.jobs.idle();
+    await this.watcher.idle();
+    await this.alerts.idle();
+  }
+
   /** Finishes work in progress, for up to 5 seconds, then disconnects. */
   stop() {
     return this.stopping ??= (async () => {
       this.jobs.stop();
-      const finished = (async () => { await this.jobs.idle(); await this.watcher.idle(); await this.alerts.idle(); })();
-      await Promise.race([finished, new Promise(resolve => setTimeout(resolve, 5_000).unref())]);
+      await Promise.race([this.idle(), new Promise(resolve => setTimeout(resolve, 5_000).unref())]);
       await this.client.destroy();
       this.store.close();
     })();
