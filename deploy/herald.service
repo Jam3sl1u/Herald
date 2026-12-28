@@ -1,0 +1,29 @@
+# install.sh fills in the path to Node and saves this as /etc/systemd/system/herald.service.
+[Unit]
+Description=Herald Discord safety bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=herald
+WorkingDirectory=/opt/herald
+EnvironmentFile=/etc/herald.env
+ExecStart=@NODE@ --import tsx src/index.ts
+# Comes back after any stop. On systemd 254 or newer the wait grows to 2 minutes, which is kinder during a Discord outage.
+Restart=always
+RestartSec=5
+RestartSteps=5
+RestartMaxDelaySec=120
+# Data lives in /var/lib/herald, readable only by Herald.
+StateDirectory=herald
+StateDirectoryMode=0700
+UMask=0077
+# Keeps a fault in Herald from starving Chariot.
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
