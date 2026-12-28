@@ -32,7 +32,7 @@ CREATE TABLE alerts (
   staff_channel_id TEXT,                      -- NULL for low alerts, which have no post
   staff_message_id TEXT,
   dirty            INTEGER NOT NULL DEFAULT 1, -- the staff post needs creating or updating
-  pinged_level     TEXT,                      -- highest level already pinged for
+  pinged_level     TEXT,                      -- highest level staff were told about
   telegram         TEXT CHECK (telegram IN ('pending','sent','failed')),
   telegram_tries   INTEGER NOT NULL DEFAULT 0,
   telegram_next_at INTEGER,

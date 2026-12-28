@@ -26,6 +26,7 @@ export type Alert = {
   staffChannelId: string | null;
   staffMessageId: string | null;
   dirty: boolean;
+  /** The highest level staff were told about. Set in trial mode too, so ending the trial pings nobody about old alerts. */
   pingedLevel: Level | null;
   telegram: 'pending' | 'sent' | 'failed' | null;
   telegramTries: number;
@@ -132,12 +133,17 @@ export class Store {
     })();
   }
 
-  /** Moves an alert to a higher level. Returns false, changing nothing, when the new level isn't higher. */
+  /** Raises an alert's level, or its score within the same level. Returns false, changing nothing, when it wouldn't go up. */
   raise(id: number, to: { level: Level; score: number; reasons: Reason[] }, at: number): boolean {
     const current = this.alert(id);
-    if (!current || !isHigher(to.level, current.level)) return false;
-    this.run('UPDATE alerts SET level = ?, score = ?, reasons = ?, high_since = ?, dirty = 1 WHERE id = ?', to.level, to.score, JSON.stringify(to.reasons), to.level === 'high' ? at : null, id);
+    if (!current || isHigher(current.level, to.level) || (to.level === current.level && to.score <= current.score)) return false;
+    this.run('UPDATE alerts SET level = ?, score = ?, reasons = ?, high_since = ?, dirty = 1 WHERE id = ?', to.level, to.score, JSON.stringify(to.reasons), current.highSince ?? (to.level === 'high' ? at : null), id);
     return true;
+  }
+
+  /** Notes that a flagged message was edited. `newText` is added below the original when the edit made things worse. */
+  markEdited(id: number, newText?: string) {
+    this.run('UPDATE alerts SET edited = 1, content = content || ?, dirty = 1 WHERE id = ?', newText === undefined ? '' : `\n\n[edited to]\n${newText}`, id);
   }
 
   /** Alerts for the same person before this one. Alerts are kept for 30 days. */
@@ -149,10 +155,12 @@ export class Store {
 
   /** Alerts whose staff post is missing or out of date, oldest first. Low alerts have no post. */
   unsynced() { return this.db.prepare(`SELECT id FROM alerts WHERE dirty = 1 AND (level <> 'low' OR staff_message_id IS NOT NULL) ORDER BY id`).pluck().all() as number[]; }
-  posted(id: number, channelId: string, messageId: string, pinged: Level | null) {
-    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = coalesce(?, pinged_level), dirty = 0 WHERE id = ?', channelId, messageId, pinged, id);
+  posted(id: number, channelId: string, messageId: string, announced: Level) {
+    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = ?, dirty = 0 WHERE id = ?', channelId, messageId, announced, id);
   }
-  synced(id: number) { this.run('UPDATE alerts SET dirty = 0 WHERE id = ?', id); }
+  synced(id: number, announced: Level) { this.run('UPDATE alerts SET pinged_level = ?, dirty = 0 WHERE id = ?', announced, id); }
+  /** Forgets a staff post that someone deleted, so a new one is made. */
+  unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
 
   /** Notes that a flagged message no longer exists. Returns its alert the first time, otherwise null. */
   markRemoved(messageId: string, at: number): number | null {

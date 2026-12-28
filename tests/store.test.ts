@@ -49,7 +49,7 @@ describe('alerts', () => {
     assert.deepEqual([store.alert(high)!.staffChannelId, store.alert(high)!.staffMessageId, store.alert(high)!.pingedLevel], ['staff', 'post', 'high']);
     store.claim(high, 'x');
     assert.deepEqual(store.unsynced(), [high]);
-    store.synced(high);
+    store.synced(high, 'high');
     store.raise(low, { level: 'medium', score: 50, reasons: [] }, NOW);
     assert.deepEqual(store.unsynced(), [low]);
   });
@@ -88,6 +88,23 @@ describe('alerts', () => {
     assert.equal(store.raise(id, { level: 'high', score: 80, reasons: [] }, NOW + 3), true);
     const saved = store.alert(id)!;
     assert.deepEqual([saved.level, saved.score, saved.highSince, saved.content], ['high', 80, NOW + 3, 'free macbook']);
+  });
+  test('updates the reasons when the score grows within a level', () => {
+    const store = memory();
+    const { id } = store.createAlert(alert({ level: 'high', score: 80 }), [copy('1')])!;
+    assert.equal(store.raise(id, { level: 'high', score: 100, reasons: [{ rule: 'repeat_many', points: 45 }] }, NOW + 5), true);
+    assert.equal(store.raise(id, { level: 'high', score: 90, reasons: [] }, NOW + 6), false);
+    const saved = store.alert(id)!;
+    assert.deepEqual([saved.score, saved.highSince, saved.reasons.length], [100, NOW, 1]);
+  });
+  test('marks an edit once, and keeps the original text beside the new one', () => {
+    const store = memory();
+    const { id } = store.createAlert(alert(), [copy('1')])!;
+    store.markEdited(id);
+    assert.equal(store.alert(id)!.edited, true);
+    assert.equal(store.alert(id)!.content, 'free macbook');
+    store.markEdited(id, 'now worse');
+    assert.match(store.alert(id)!.content!, /^free macbook\n[^]*now worse$/);
   });
   test('counts earlier alerts for the same person', () => {
     const store = memory();
