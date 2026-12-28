@@ -18,7 +18,10 @@ export type PostOptions = { at?: number; images?: string[]; mentions?: Member[];
 export type Member = { id: string; name: string; bot: boolean; roles: string[]; manageServer: boolean; joinedAt: number; left: boolean; dmsOff: boolean; dms: any[] };
 /** Something with buttons: a message, or Herald's private reply. */
 export type Shown = Interaction | any;
-type Failure = { method: string; path: RegExp; status: number; code: number; times: number; afterwards: boolean };
+type Failure = { method: string; path: RegExp; status: number; code: number; times: number; afterwards: boolean; body: RegExp };
+
+/** Like Discord's: so many requests per window. `denied` counts the ones that were refused. */
+type Limit = { method: string; path: RegExp; allowed: number; seconds: number; times: number; global: boolean; used: number; resetAt: number; denied: number };
 
 /** Waits for something asynchronous to become true, and fails loudly if it never does. */
 export async function until<T>(check: () => T | Promise<T>, what = 'condition', ms = 3_000): Promise<NonNullable<T>> {
@@ -30,6 +33,9 @@ export async function until<T>(check: () => T | Promise<T>, what = 'condition', 
     await new Promise(resolve => setTimeout(resolve, 5));
   }
 }
+
+/** Discord only recognises a repeated post for a few minutes. */
+const NONCE_MS = 3 * 60_000;
 
 export class FakeDiscord {
   readonly requests: Request[] = [];
@@ -48,6 +54,7 @@ export class FakeDiscord {
   private readonly messages = new Map<string, Map<string, any>>();
   private readonly interactions = new Map<string, Interaction>();
   private readonly failures: Failure[] = [];
+  private readonly limits: Limit[] = [];
   private sequence = 0;
   private counter = 0n;
   private socket?: WebSocket;
@@ -77,11 +84,39 @@ export class FakeDiscord {
   id(at = Date.now()) { return String(((BigInt(Math.floor(at)) - EPOCH) << 22n) + (this.counter++ & 0x3fffffn)); }
 
   /** Makes matching requests fail, as Discord would. With `afterwards`, the request works but its answer is lost. */
-  fail(method: string, path: RegExp, status: number, code: number, times = Infinity, { afterwards = false } = {}) {
-    this.failures.push({ method, path, status, code, times, afterwards });
+  fail(method: string, path: RegExp, status: number, code: number, times = Infinity, { afterwards = false, body = /^/ } = {}) {
+    this.failures.push({ method, path, status, code, times, afterwards, body });
   }
   recover() { this.failures.length = 0; }
   sent(method: string, path: RegExp) { return this.requests.filter(r => r.method === method && path.test(r.path)); }
+
+  /** Limits matching requests, as Discord does. With 0 allowed, refuses `times` requests and then none. */
+  limit(method: string, path: RegExp, allowed: number, seconds: number, { times = allowed ? Infinity : 1, global = false } = {}) {
+    const limit: Limit = { method, path, allowed, seconds, times, global, used: 0, resetAt: 0, denied: 0 };
+    this.limits.push(limit);
+    return limit;
+  }
+  /** Answers "too many requests" when a limit is reached. Otherwise tells Herald how many are left. */
+  private isLimited(method: string, path: string, res: ServerResponse) {
+    const limit = this.limits.find(l => l.method === method && l.path.test(path) && l.times > 0);
+    if (!limit) return false;
+    if (Date.now() >= limit.resetAt) Object.assign(limit, { used: 0, resetAt: Date.now() + limit.seconds * 1000 });
+    const wait = Math.max(0.001, (limit.resetAt - Date.now()) / 1000);
+    const refuse = limit.used++ >= limit.allowed;
+    if (limit.allowed) {
+      res.setHeader('x-ratelimit-limit', limit.allowed);
+      res.setHeader('x-ratelimit-remaining', Math.max(0, limit.allowed - limit.used));
+      res.setHeader('x-ratelimit-reset-after', wait);
+      res.setHeader('x-ratelimit-bucket', `${method}-${limit.path.source.length}`);
+    }
+    if (!refuse) return false;
+    limit.times--;
+    limit.denied++;
+    if (limit.global) res.setHeader('x-ratelimit-global', 'true');
+    res.writeHead(429, { 'content-type': 'application/json', 'retry-after': String(wait), 'x-ratelimit-scope': limit.global ? 'global' : 'user' });
+    res.end(JSON.stringify({ message: 'You are being rate limited.', retry_after: wait, global: limit.global }));
+    return true;
+  }
 
   dispatch(event: string, data: unknown) {
     this.socket?.send(JSON.stringify({ op: 0, t: event, s: ++this.sequence, d: data }));
@@ -143,6 +178,7 @@ export class FakeDiscord {
     this.members.set(member.id, member);
     return member;
   }
+  names() { return [...this.members.values()].map(member => member.name); }
   private memberData(member: Member) {
     return { roles: member.roles, joined_at: new Date(member.joinedAt).toISOString(), deaf: false, mute: false, flags: 0, nick: null, avatar: null, premium_since: null, pending: false };
   }
@@ -340,13 +376,14 @@ export class FakeDiscord {
     const text = Buffer.concat(chunks).toString();
     const body = text ? JSON.parse(text) : undefined;
     const method = req.method!;
+    if (this.isLimited(method, path, res)) return;
     this.requests.push({ method, path, body });
     const reply = (status: number, data?: unknown) => {
       res.writeHead(status, data === undefined ? {} : { 'content-type': 'application/json' });
       res.end(data === undefined ? undefined : JSON.stringify(data));
     };
     if (path.endsWith('/threads/active')) await this.hold;
-    const failure = this.failures.find(f => f.times > 0 && f.method === method && f.path.test(path));
+    const failure = this.failures.find(f => f.times > 0 && f.method === method && f.path.test(path) && f.body.test(text));
     if (failure) {
       failure.times--;
       if (failure.afterwards) this.route(method, path, body, url.searchParams);
@@ -385,7 +422,7 @@ export class FakeDiscord {
       if (!this.channels.has(m[1]) && !this.threads.has(m[1])) return new ApiError(404, 10003);
       const problem = this.invalid(body);
       if (problem) return new ApiError(400, 50035, problem);
-      const repeated = body.enforce_nonce && this.messagesIn(m[1]).find(other => other.nonce === body.nonce);
+      const repeated = body.enforce_nonce && this.messagesIn(m[1]).find(other => other.nonce === body.nonce && this.now() - Date.parse(other.timestamp) < NONCE_MS);
       if (repeated) return repeated;
       const message = { ...this.blankMessage(m[1]), ...body };
       if (!this.messages.has(m[1])) this.messages.set(m[1], new Map());
@@ -418,7 +455,8 @@ export class FakeDiscord {
       return Object.assign(message, body);
     }
     if ((m = match('POST', /^\/interactions\/\d+\/([^/]+)\/callback$/))) {
-      const interaction = this.interactions.get(m[1])!;
+      const interaction = this.interactions.get(m[1]);
+      if (!interaction) return new ApiError(404, 10062);
       if (interaction.answered) return new ApiError(400, 40060);
       const problem = this.invalid(body.data ?? {});
       if (problem) return new ApiError(400, 50035, problem);

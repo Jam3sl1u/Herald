@@ -19,8 +19,9 @@ export function siteFrom(input: string): string | null {
   const text = input.trim();
   if (!text || /\s/.test(text)) return null;
   try {
-    const site = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`).hostname.replace(/^www\./, '');
-    return /^(?:[a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(site) ? site : null;
+    const site = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`).hostname.replace(/^www\./, '').replace(/\.$/, '');
+    // A name with a dot, or a bare address such as 1.2.3.4 or [2001:db8::1].
+    return /^(?:[a-z0-9-]+\.)+[a-z0-9-]{2,}$|^\d+(?:\.\d+){3}$|^\[[0-9a-f:.]+\]$/.test(site) ? site : null;
   } catch {
     return null;
   }
@@ -51,7 +52,7 @@ export function imitatesOfficialSite(site: string, goodSites: readonly string[] 
   });
 }
 
-const LINK = /https?:\/\/[^\s<>()[\]]+/gi;
+const LINK = /https?:\/\/(?:\[[0-9a-f:.]+\])?[^\s<>()[\]]*/gi;
 const BARE_LINK = new RegExp(`(?<![\\w./@-])(?:${LINK_SHORTENERS.map(site => site.replace('.', '\\.')).join('|')})/[^\\s<>()[\\]]+`, 'gi');
 const MASKED_LINK = /\[([^[\]]{1,300})\]\(<?(https?:\/\/[^\s)>]+)/gi;
 const SITE_IN_LABEL = /(?<![\w.-])(?:https?:\/\/)?((?:[a-z0-9-]{1,63}\.){1,5}[a-z]{2,24})(?![\w-])/i;
@@ -74,7 +75,7 @@ export function checkLinks(text: string, goodSites: readonly string[] = []): Lin
     // https://discord.com@evil.example goes to evil.example.
     if (/^https?:\/\/[^/?#]*\.[^/?#]*@/i.test(link)) report.mismatch = true;
     if (imitatesOfficialSite(site, goodSites)) report.fakeSite = true;
-    const invite = site === 'discord.gg' || (/^(?:discord|discordapp)\.com$/.test(site) && /^https?:\/\/[^/]+\/invite\//i.test(link));
+    const invite = site === 'discord.gg' || (isUnder(site, ['discord.com', 'discordapp.com']) && /^https?:\/\/[^/]+\/invite\//i.test(link));
     if (invite ? !isUnder('discord.gg', goodSites) : !isUnder(site, OFFICIAL_SITES) && !isUnder(site, KNOWN_GOOD_SITES) && !isUnder(site, goodSites)) report.unknown = true;
   }
   return report;

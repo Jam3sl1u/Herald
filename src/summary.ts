@@ -19,15 +19,15 @@ export function summaryDate(now: number): string | null {
 export async function postSummary(store: Store, alerts: Alerts, guildId: string, now: number) {
   const date = summaryDate(now);
   const last = store.get('lastSummary');
-  if (!date || date === last?.date) return;
-  // Saved before posting, so a stop in between can't post it twice.
-  store.set('lastSummary', { date, at: now });
-  try {
+  if (date && date !== last?.date) {
     const lines = summaryLines(store, guildId, last?.at ?? 0, now);
-    for (const [i, page] of pages(lines).entries()) await alerts.postToStaff(page, `summary-${date}-${i}`);
-  } catch (error) {
-    store.set('lastSummary', last);
-    throw error;
+    store.set('summaryPages', [...store.get('summaryPages'), ...pages(lines)]);
+    store.set('lastSummary', { date, at: now });
+  }
+  // Each page is crossed off once it's posted, so trying again never repeats one.
+  for (let left = store.get('summaryPages'); left.length; left = left.slice(1)) {
+    await alerts.postToStaff(left[0], `summary-${store.get('lastSummary')!.date}-${left.length}`);
+    store.set('summaryPages', left.slice(1));
   }
 }
 
