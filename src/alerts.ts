@@ -79,18 +79,22 @@ export class Alerts {
   }
 
   /** Removes alerts older than 30 days, here and in the staff channel. Posts that can't be changed are tried again daily. */
-  async expireOld() {
+  expireOld() {
     const now = this.now();
     const retry = now - this.store.get('lastCleanup') >= DAY;
     const ids = this.store.expired(now - KEEP_MS, retry);
     // Text goes first, so a problem with Discord can't keep it here.
     for (const id of ids) this.store.clear(id);
-    for (const id of ids) {
-      const error = await this.inTurn(`post ${id}`, () => this.expire(id));
-      if (error) log.error(`Expiring alert ${id}`, error);
-    }
     if (ids.length) this.store.emptyLog();
     if (retry) this.store.set('lastCleanup', now);
+    // In the background, because Discord allows few edits at a time and the other jobs shouldn't wait.
+    void this.inTurn('cleanup', async () => {
+      for (const id of ids) {
+        const error = await this.inTurn(`post ${id}`, () => this.expire(id));
+        if (error) log.error(`Expiring alert ${id}`, error);
+      }
+      if (ids.length) this.store.emptyLog();
+    });
   }
 
   private async expire(id: number) {
@@ -171,7 +175,7 @@ export class Alerts {
   private async write(id: number) {
     this.waiting.delete(id);
     let alert = this.store.alert(id);
-    if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
+    if (!alert || alert.content === null || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
     const trial = this.store.get('trial');
     const tellPeople = isNews && !alert.flaggedBy && !trial;

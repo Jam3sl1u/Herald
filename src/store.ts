@@ -126,7 +126,7 @@ export class Store {
 
   /** The newest unfinished alert for this person and message whose last copy was posted at or after `since`. */
   recentAlert(authorId: string, fingerprint: string, since: number) {
-    return this.one(`SELECT * FROM alerts WHERE author_id = ? AND fingerprint = ? AND last_copy_at >= ? AND status <> 'deleted' ORDER BY id DESC LIMIT 1`, authorId, fingerprint, since);
+    return this.one(`SELECT * FROM alerts WHERE author_id = ? AND fingerprint = ? AND last_copy_at >= ? AND status <> 'deleted' AND content IS NOT NULL ORDER BY id DESC LIMIT 1`, authorId, fingerprint, since);
   }
 
   copies(alertId: number): SavedCopy[] {
