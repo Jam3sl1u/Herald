@@ -158,6 +158,7 @@ export class FakeDiscord {
     this.members.set(member.id, member);
     return member;
   }
+  names() { return [...this.members.values()].map(member => member.name); }
   private memberData(member: Member) {
     return { roles: member.roles, joined_at: new Date(member.joinedAt).toISOString(), deaf: false, mute: false, flags: 0, nick: null, avatar: null, premium_since: null, pending: false };
   }
@@ -326,7 +327,8 @@ export class FakeDiscord {
       return member && !member.left ? this.memberWithUser(member) : new ApiError(404, 10007);
     }
     if ((m = match('POST', /^\/interactions\/\d+\/([^/]+)\/callback$/))) {
-      const interaction = this.interactions.get(m[1])!;
+      const interaction = this.interactions.get(m[1]);
+      if (!interaction) return new ApiError(404, 10062);
       if (interaction.answered) return new ApiError(400, 40060);
       const problem = this.invalid(body.data ?? {});
       if (problem) return new ApiError(400, 50035, problem);
