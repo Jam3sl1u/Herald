@@ -141,19 +141,21 @@ export class Bot {
 /** Starts Herald and stops it cleanly on Ctrl+C or a service stop. */
 export async function run(config: Config, overrides: Partial<ClientOptions> = {}) {
   let bot: Bot | undefined;
+  // Exits outright, because discord.js would otherwise keep trying to reconnect during an outage.
+  const end = () => void bot?.stop().catch(error => log.error('Stopping', error)).finally(() => process.exit());
   try {
     bot = new Bot(config, createClient(overrides), new Store(config.dbPath));
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void bot?.stop());
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, end);
     // Discord won't take Herald back after this, so stop and let the service report it.
     bot.client.once(Events.ShardDisconnect, ({ code }) => {
       log.error('Discord ended the connection', code === 4014 ? new SetupError('Turn on Message Content Intent for the bot in the Discord Developer Portal.') : { code });
       process.exitCode = 1;
-      void bot?.stop();
+      end();
     });
     await bot.start();
   } catch (error) {
     log.error('Herald could not start', error);
     process.exitCode = 1;
-    await bot?.stop();
+    end();
   }
 }
