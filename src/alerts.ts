@@ -32,6 +32,7 @@ export const isGone = (error: unknown) => error instanceof DiscordAPIError && (e
 /** Keeps the staff channel in step with the saved alerts. */
 export class Alerts {
   private readonly running = new Map<number, Promise<unknown>>();
+  private readonly waiting = new Map<number, Promise<unknown>>();
 
   constructor(private readonly client: Client, private readonly store: Store, private readonly guildId: string) {}
 
@@ -39,14 +40,14 @@ export class Alerts {
 
   /** Posts an alert or updates its post. A failure is logged, and tried again every minute. */
   async sync(id: number) {
-    const error = await this.inTurn(id);
+    const error = await this.post(id);
     if (error) log.error(`Posting alert ${id}`, error);
   }
 
   /** Tries again for every post that is missing or out of date. */
   async retry() {
     const errors = [];
-    for (const id of this.store.unsynced()) errors.push(await this.inTurn(id));
+    for (const id of this.store.unsynced()) errors.push(await this.post(id));
     const failed = errors.filter(Boolean);
     if (failed.length) log.error(`Posting ${plural(failed.length, 'alert')}`, failed[0]);
   }
@@ -60,7 +61,15 @@ export class Alerts {
     return turn;
   }
 
+  /** Joins a write that hasn't started yet, so a flood of copies needs only a few edits. */
+  private post(id: number) {
+    const next = this.waiting.get(id) ?? this.inTurn(id);
+    this.waiting.set(id, next);
+    return next;
+  }
+
   private async write(id: number) {
+    this.waiting.delete(id);
     let alert = this.store.alert(id);
     if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
@@ -71,10 +80,11 @@ export class Alerts {
     if (alert.staffMessageId) {
       try {
         const channel = await this.channel(alert.staffChannelId);
-        await channel.messages.edit(alert.staffMessageId, this.render(alert));
+        const sent = this.render(alert);
+        await channel.messages.edit(alert.staffMessageId, sent);
         // Editing a post never pings, so say it in a reply.
         if (roles.length) await channel.send({ content: `${mentions} Alert ${id} is now ${alert.level}.`, allowedMentions, reply: { messageReference: alert.staffMessageId, failIfNotExists: false }, nonce: `alert-${id}-${alert.level}`, enforceNonce: true });
-        return this.store.synced(id, alert.level);
+        return this.store.synced(id, alert.level, this.changedSince(id, sent));
       } catch (error) {
         if (!isGone(error)) throw error;
         this.store.unpost(id);
@@ -83,8 +93,15 @@ export class Alerts {
     }
     const channel = await this.channel(this.store.get('staffChannelId'));
     // If Discord saved an earlier try but its answer was lost, the nonce returns that post instead of making a second one.
-    const post = await channel.send({ ...this.render(alert), content: mentions || undefined, allowedMentions, nonce: `alert-${id}${isNews ? '' : '-again'}`, enforceNonce: true });
-    this.store.posted(id, channel.id, post.id, alert.level);
+    const sent = this.render(alert);
+    const post = await channel.send({ ...sent, content: mentions || undefined, allowedMentions, nonce: `alert-${id}${isNews ? '' : '-again'}`, enforceNonce: true });
+    this.store.posted(id, channel.id, post.id, alert.level, this.changedSince(id, sent));
+  }
+
+  /** True when the alert changed while Discord was answering, so its post is already out of date. */
+  private changedSince(id: number, sent: unknown) {
+    const alert = this.store.alert(id);
+    return alert !== null && JSON.stringify(this.render(alert)) !== JSON.stringify(sent);
   }
 
   private async channel(id: string | null) {

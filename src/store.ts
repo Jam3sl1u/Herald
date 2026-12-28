@@ -155,10 +155,10 @@ export class Store {
 
   /** Alerts whose staff post is missing or out of date, oldest first. Low alerts have no post. */
   unsynced() { return this.db.prepare(`SELECT id FROM alerts WHERE dirty = 1 AND (level <> 'low' OR staff_message_id IS NOT NULL) ORDER BY id`).pluck().all() as number[]; }
-  posted(id: number, channelId: string, messageId: string, announced: Level) {
-    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = ?, dirty = 0 WHERE id = ?', channelId, messageId, announced, id);
+  posted(id: number, channelId: string, messageId: string, announced: Level, changed = false) {
+    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = ?, dirty = ? WHERE id = ?', channelId, messageId, announced, changed ? 1 : 0, id);
   }
-  synced(id: number, announced: Level) { this.run('UPDATE alerts SET pinged_level = ?, dirty = 0 WHERE id = ?', announced, id); }
+  synced(id: number, announced: Level, changed = false) { this.run('UPDATE alerts SET pinged_level = ?, dirty = ? WHERE id = ?', announced, changed ? 1 : 0, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
 
