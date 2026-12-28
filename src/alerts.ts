@@ -61,7 +61,11 @@ export class Alerts {
 
   /** Sends the Telegram messages that are due. Stops at the first problem, so a slow Telegram can't hold up the other jobs. */
   async sendTelegrams() {
-    for (const id of this.store.telegramDue(this.now())) if (!(await this.sendTelegram(id))) return;
+    for (const id of this.store.telegramDue(this.now())) {
+      // Still being posted. Its message goes out right after, with a link to the post.
+      if (this.running.has(`post ${id}`)) continue;
+      if (!(await this.sendTelegram(id))) return;
+    }
   }
 
   /** Tries again for every post that is missing or out of date. */
