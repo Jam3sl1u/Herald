@@ -53,12 +53,14 @@ export type Settings = {
   trialSince: number | null;
   /** The last daily summary: its Pacific date, and when it was made. */
   lastSummary: { date: string; at: number } | null;
+  /** When alerts that were cleared but not removed were last tried again. */
+  lastCleanup: number;
   /** When Herald was last connected and up to date. */
   lastSeenAt: number | null;
   /** How the last Telegram message went. `error` is null when it worked. */
   lastTelegram: { at: number; error: string | null } | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, lastSeenAt: null, lastTelegram: null };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, lastCleanup: 0, lastSeenAt: null, lastTelegram: null };
 
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };
@@ -177,6 +179,17 @@ export class Store {
   lowAlerts(after: number, upTo: number) { return this.many(`SELECT * FROM alerts WHERE level = 'low' AND created_at > ? AND created_at <= ? ORDER BY id`, after, upTo); }
   /** Alerts Herald made itself, not ones staff flagged by hand. */
   alertsSince(after: number) { return this.many('SELECT * FROM alerts WHERE flagged_by IS NULL AND created_at > ? ORDER BY id', after); }
+
+  // Cleanup
+
+  /** Alerts made before a time. Ones already cleared are included only when asked for. */
+  expired(before: number, withCleared: boolean) {
+    return this.db.prepare('SELECT id FROM alerts WHERE created_at < ? AND (content IS NOT NULL OR ?) ORDER BY id').pluck().all(before, withCleared ? 1 : 0) as number[];
+  }
+  clear(id: number) { this.run('UPDATE alerts SET content = NULL, author_name = NULL, dirty = 0 WHERE id = ?', id); }
+  remove(id: number) { this.run('DELETE FROM alerts WHERE id = ?', id); }
+  /** Empties the database's log file, which can still hold old text. */
+  emptyLog() { this.db.pragma('wal_checkpoint(TRUNCATE)'); }
 
   // Backup ping
 
