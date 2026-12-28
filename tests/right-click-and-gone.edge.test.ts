@@ -48,9 +48,10 @@ describe('right-click on unusual messages', () => {
     const people = Array.from({ length: 10 }, (_, i) => fake.member(`Staff${i}`, { roles: [staffRole] }));
     const id = fake.post(sam, unwatched, RUDE);
     const asks = await Promise.all(people.map(person => fake.menuAction(person, id, ACTION)));
-    await Promise.all(people.map((person, i) => fake.click(person, asks[i], YES)));
+    const answers = await Promise.all(people.map((person, i) => fake.click(person, asks[i], YES)));
     await settled(fake, bot);
     assert.equal(sam.dms.length, 1);
+    for (const answer of answers) assert.match(answer.text, /^Done|already/, 'everyone must get an answer');
     assert.equal(store.alert(2), null);
   });
 
