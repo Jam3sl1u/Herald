@@ -247,6 +247,13 @@ export class FakeDiscord {
     return this.interact(member, 2, { id: this.id(), name: 'herald', type: 1, options: [{ name: subcommand, type: 1, options: given }] }, channelId);
   }
 
+  /** Right-clicks a message and picks an action under Apps. */
+  menuAction(member: Member, messageId: string, name: string) {
+    if (!this.commands.some(command => command.type === 3 && command.name === name)) throw new Error(`"${name}" is not registered`);
+    const message = this.find(messageId);
+    return this.interact(member, 2, { id: this.id(), name, type: 3, target_id: messageId, resolved: { messages: { [messageId]: message } } }, message.channel_id);
+  }
+
   /** Clicks a button that is really on the message. */
   click(member: Member, on: Shown, label: string) {
     const message = on instanceof Interaction ? on.message : on;
@@ -378,6 +385,7 @@ export class FakeDiscord {
       this.dispatch('MESSAGE_CREATE', { ...message, guild_id: GUILD_ID });
       return message;
     }
+    if ((m = match('GET', /^\/channels\/(\d+)\/messages\/(\d+)$/))) return this.messages.get(m[1])?.get(m[2]) ?? new ApiError(404, 10008);
     if ((m = match('DELETE', /^\/channels\/(\d+)\/messages\/(\d+)$/))) {
       if (!this.messages.get(m[1])?.has(m[2])) return new ApiError(404, 10008);
       this.remove(m[2]);
