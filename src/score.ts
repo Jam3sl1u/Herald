@@ -58,7 +58,7 @@ export function score(message: ScoreInput, rules: Rules = DEFAULT_RULES): Score 
     reasons.push({ rule, level: ruleLevel });
     if (isHigher(ruleLevel, level)) level = ruleLevel;
   };
-  const matched = rules.harmful.filter(word => phrase(word.value).test(text)).map(word => word.level);
+  const matched = rules.harmful.filter(({ value }) => text.includes(value) && phrase(value).test(text)).map(word => word.level);
   if (matched.length) automatic('harmful_word', matched.reduce((a, b) => (isHigher(b, a) ? b : a)));
   if (links.fakeSite) automatic('fake_site', 'high');
   if (links.mismatch) automatic('link_mismatch', 'high');
@@ -69,7 +69,10 @@ export function score(message: ScoreInput, rules: Rules = DEFAULT_RULES): Score 
     if (points > 0) reasons.push({ rule, points });
     return points;
   };
-  const words = rules.safePhrases.reduce((rest, value) => rest.replace(phrase(value), ' '), text).replace(PATTERNS.safe, ' ');
+  // Blanked in the original text, so that hiding one phrase can't change what another one matches.
+  const letters = text.split('');
+  for (const safe of [...rules.safePhrases.filter(value => text.includes(value)).map(phrase), PATTERNS.safe]) for (const { index, 0: found } of text.matchAll(safe)) letters.fill(' ', index, index + found.length);
+  const words = letters.join('');
   const giving = PATTERNS.giveaway.test(words);
   const pricey = giving && PATTERNS.pricey.test(words);
 

@@ -50,6 +50,8 @@ const row = (menu: MessageActionRowComponentBuilder): Row => new ActionRowBuilde
 const channels = (ids: string[]) => ids.map(id => `<#${id}>`).join(' ') || 'none';
 const roles = (ids: string[]) => ids.map(id => `<@&${id}>`).join(' ') || 'none';
 const people = (ids: string[]) => ids.map(id => `<@${id}>`).join(' ') || 'none';
+/** Shows the first 10, because the setup panel has to fit in one message. The status lists everything. */
+const short = (show: (ids: string[]) => string, ids: string[]) => show(ids.slice(0, 10)) + (ids.length > 10 ? ` and ${ids.length - 10} more` : '');
 
 /** The `/herald` commands. Everyone who uses them needs Manage Server, and only they see the replies. */
 export class Commands {
@@ -96,10 +98,10 @@ export class Commands {
     const lines = [
       '**Herald setup.** Changes save as soon as you pick.',
       `1. **Staff channel:** ${channels(staffChannel ? [staffChannel] : [])}. Alerts go here. Keep it private.`,
-      `2. **Staff roles:** ${roles(this.store.get('staffRoles'))}. Pinged for high alerts.`,
-      `3. **Media roles:** ${roles(this.store.get('mediaRoles'))}. Pinged for medium and high alerts.`,
-      `4. **Trusted roles:** ${roles(this.store.get('trustedRoles'))}. May post announcements in several channels.`,
-      `5. **Admin list:** ${people(this.store.get('admins'))}. Pinged when nobody takes a high alert.`,
+      `2. **Staff roles:** ${short(roles, this.store.get('staffRoles'))}. Pinged for high alerts.`,
+      `3. **Media roles:** ${short(roles, this.store.get('mediaRoles'))}. Pinged for medium and high alerts.`,
+      `4. **Trusted roles:** ${short(roles, this.store.get('trustedRoles'))}. May post announcements in several channels.`,
+      `5. **Admin list:** ${short(people, this.store.get('admins'))}. Pinged when nobody takes a high alert.`,
       ...(notice ? ['', notice] : []),
     ];
     const known = (ids: string[]) => ids.filter(id => guild.roles.cache.has(id)).slice(0, 25);
@@ -125,7 +127,7 @@ export class Commands {
       const picked = interaction.values.filter(id => !interaction.users.get(id)?.bot);
       this.store.set('admins', picked);
       if (picked.length < interaction.values.length) notice = 'Saved. Bots were left off the admin list.';
-    } else if (name in ROLE_LISTS) {
+    } else if (Object.hasOwn(ROLE_LISTS, name)) {
       this.store.set(name as RoleList, interaction.values);
     }
     return this.setupPanel(interaction.guild, notice);
