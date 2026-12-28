@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /** Cyrillic and Greek letters that look like Latin ones. */
 const LOOK_ALIKES = new Map(Object.entries({
   а: 'a', в: 'b', с: 'c', ԁ: 'd', е: 'e', һ: 'h', і: 'i', ј: 'j', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', ѕ: 's', т: 't', х: 'x', у: 'y',
@@ -25,4 +27,10 @@ export function cleanText(raw: string): { text: string; disguised: boolean } {
   });
 
   return { text: text.replace(/\s+/g, ' ').trim(), disguised };
+}
+
+/** Identifies the same message posted twice, without keeping its text. `attachments` are "name:size". */
+export function fingerprint(raw: string, attachments: string[]): string {
+  const words = cleanText(raw).text.replace(/[^\p{L}\p{N}]/gu, '');
+  return createHash('sha256').update(JSON.stringify([words, [...attachments].sort()])).digest('hex');
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { cleanText } from '../src/clean.js';
+import { cleanText, fingerprint } from '../src/clean.js';
 
 describe('cleanText', () => {
   const cases: [name: string, raw: string, text: string, disguised: boolean][] = [
@@ -31,4 +31,16 @@ describe('cleanText', () => {
     for (const raw of ['f '.repeat(2000), 'a\u200B'.repeat(2000), 'о'.repeat(3999) + 'a', 'e\u0301'.repeat(2000)]) cleanText(raw);
     assert.ok(performance.now() - started < 500);
   });
+});
+
+describe('fingerprint', () => {
+  test('ignores capitals, spacing, punctuation and emoji', () => {
+    assert.equal(fingerprint('Free  MacBook!! 🎉', []), fingerprint('free macbook', []));
+  });
+  test('ignores disguises', () => assert.equal(fingerprint('f r e e macb\u043Eok', []), fingerprint('free macbook', [])));
+  test('differs for different words', () => assert.notEqual(fingerprint('free macbook', []), fingerprint('free ipad', [])));
+  test('ignores attachment order', () => assert.equal(fingerprint('', ['a.png:1', 'b.png:2']), fingerprint('', ['b.png:2', 'a.png:1'])));
+  test('differs for different attachments', () => assert.notEqual(fingerprint('', ['a.png:1']), fingerprint('', ['a.png:2'])));
+  test('does not confuse text with an attachment name', () => assert.notEqual(fingerprint('apng1', []), fingerprint('', ['apng1'])));
+  test('does not contain the message', () => assert.match(fingerprint('free macbook', []), /^[0-9a-f]{64}$/));
 });
