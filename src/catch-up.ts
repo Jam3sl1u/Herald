@@ -8,13 +8,16 @@ const PAGE = 100;
  * One order across all channels lets repeats be counted as if the messages had arrived live.
  */
 export async function messagesSince(guild: Guild, watched: string[], since: number): Promise<Message[]> {
-  const { threads } = await guild.channels.fetchActiveThreads();
+  const threads = await guild.channels.fetchActiveThreads().then(active => [...active.threads.values()], error => {
+    log.error('Catching up on threads', error);
+    return [];
+  });
   const places = new Map<string, GuildTextBasedChannel>();
   for (const id of watched) {
     const channel = guild.channels.cache.get(id);
     if (channel?.isTextBased()) places.set(id, channel);
   }
-  for (const thread of threads.values()) if (thread.parentId && watched.includes(thread.parentId)) places.set(thread.id, thread);
+  for (const thread of threads) if (thread.parentId && watched.includes(thread.parentId)) places.set(thread.id, thread);
 
   const found: Message[] = [];
   for (const channel of places.values()) {
