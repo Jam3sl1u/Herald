@@ -98,7 +98,7 @@ export class Store {
         INSERT INTO alerts (author_id, author_name, content, joined_at, fingerprint, level, score, reasons, flagged_by, high_since, created_at, last_copy_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         alert.authorId, alert.authorName, alert.content, alert.joinedAt, alert.fingerprint, alert.level, alert.score, JSON.stringify(alert.reasons),
-        alert.flaggedBy ?? null, alert.level === 'high' ? alert.createdAt : null, alert.createdAt, alert.createdAt);
+        alert.flaggedBy ?? null, alert.level === 'high' ? alert.createdAt : null, alert.createdAt, Math.max(...fresh.map(copy => copy.at)));
       this.addCopies(Number(lastInsertRowid), fresh);
       return this.alert(Number(lastInsertRowid));
     })();
@@ -144,6 +144,15 @@ export class Store {
   earlierAlerts(id: number): number {
     return this.db.prepare('SELECT count(*) FROM alerts WHERE id < ? AND author_id = (SELECT author_id FROM alerts WHERE id = ?)').pluck().get(id, id) as number;
   }
+
+  // The staff post
+
+  /** Alerts whose staff post is missing or out of date, oldest first. Low alerts have no post. */
+  unsynced() { return this.db.prepare(`SELECT id FROM alerts WHERE dirty = 1 AND (level <> 'low' OR staff_message_id IS NOT NULL) ORDER BY id`).pluck().all() as number[]; }
+  posted(id: number, channelId: string, messageId: string, pinged: Level | null) {
+    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = coalesce(?, pinged_level), dirty = 0 WHERE id = ?', channelId, messageId, pinged, id);
+  }
+  synced(id: number) { this.run('UPDATE alerts SET dirty = 0 WHERE id = ?', id); }
 
   /** Notes that a flagged message no longer exists. Returns its alert the first time, otherwise null. */
   markRemoved(messageId: string, at: number): number | null {

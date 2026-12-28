@@ -34,6 +34,25 @@ describe('alerts', () => {
     assert.equal(store.alertForMessage('2')!.id, saved.id);
     assert.equal(store.alertForMessage('3'), null);
   });
+  test('uses the copies\' own times, not when the alert was made', () => {
+    const store = memory();
+    const { id } = store.createAlert(alert(), [copy('1', 'rides', NOW - 60 * MINUTE)])!;
+    assert.equal(store.alert(id)!.lastCopyAt, NOW - 60 * MINUTE);
+  });
+  test('lists alerts whose staff post is missing or out of date', () => {
+    const store = memory();
+    const high = store.createAlert(alert(), [copy('1')])!.id;
+    const low = store.createAlert(alert({ level: 'low' }), [copy('2')])!.id;
+    assert.deepEqual(store.unsynced(), [high]);
+    store.posted(high, 'staff', 'post', 'high');
+    assert.deepEqual(store.unsynced(), []);
+    assert.deepEqual([store.alert(high)!.staffChannelId, store.alert(high)!.staffMessageId, store.alert(high)!.pingedLevel], ['staff', 'post', 'high']);
+    store.claim(high, 'x');
+    assert.deepEqual(store.unsynced(), [high]);
+    store.synced(high);
+    store.raise(low, { level: 'medium', score: 50, reasons: [] }, NOW);
+    assert.deepEqual(store.unsynced(), [low]);
+  });
   test('never puts one message in two alerts', () => {
     const store = memory();
     store.createAlert(alert(), [copy('1')]);
