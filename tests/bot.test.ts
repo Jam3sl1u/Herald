@@ -52,3 +52,16 @@ test('stops when Herald is not in the configured server', async t => {
   assert.equal(run.code, 1);
   assert.match(run.output, /not in the server set by DISCORD_GUILD_ID/);
 });
+
+for (const [code, message] of [[4004, /code 4004/], [4014, /Message Content Intent/]] as const) {
+  test(`stops with an error when Discord ends the connection for good (${code})`, async t => {
+    const fake = await FakeDiscord.start();
+    const run = start('tests/run-fake.ts', [fake.options.rest.api], env);
+    t.after(async () => { run.child.kill('SIGKILL'); await fake.stop(); });
+    await until(() => run.output.includes('Herald is ready'), 'ready message', 10_000);
+    fake.drop(code);
+    await until(() => run.code !== undefined, 'exit', 10_000);
+    assert.equal(run.code, 1);
+    assert.match(run.output, message);
+  });
+}
