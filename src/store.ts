@@ -55,12 +55,14 @@ export type Settings = {
   lastSummary: { date: string; at: number } | null;
   /** When alerts that were cleared but not removed were last tried again. */
   lastCleanup: number;
+  /** Pages of a summary that still have to be posted. */
+  summaryPages: string[];
   /** When Herald was last connected and up to date. */
   lastSeenAt: number | null;
   /** How the last Telegram message went. `error` is null when it worked. */
   lastTelegram: { at: number; error: string | null } | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, lastCleanup: 0, lastSeenAt: null, lastTelegram: null };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, summaryPages: [], lastCleanup: 0, lastSeenAt: null, lastTelegram: null };
 
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };
@@ -124,7 +126,7 @@ export class Store {
 
   /** The newest unfinished alert for this person and message whose last copy was posted at or after `since`. */
   recentAlert(authorId: string, fingerprint: string, since: number) {
-    return this.one(`SELECT * FROM alerts WHERE author_id = ? AND fingerprint = ? AND last_copy_at >= ? AND status <> 'deleted' ORDER BY id DESC LIMIT 1`, authorId, fingerprint, since);
+    return this.one(`SELECT * FROM alerts WHERE author_id = ? AND fingerprint = ? AND last_copy_at >= ? AND status <> 'deleted' AND content IS NOT NULL ORDER BY id DESC LIMIT 1`, authorId, fingerprint, since);
   }
 
   copies(alertId: number): SavedCopy[] {
@@ -166,10 +168,10 @@ export class Store {
 
   /** Alerts whose staff post is missing or out of date, oldest first. Low alerts have no post. */
   unsynced() { return this.db.prepare(`SELECT id FROM alerts WHERE dirty = 1 AND (level <> 'low' OR staff_message_id IS NOT NULL) ORDER BY id`).pluck().all() as number[]; }
-  posted(id: number, channelId: string, messageId: string, announced: Level) {
-    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = ?, dirty = 0 WHERE id = ?', channelId, messageId, announced, id);
+  posted(id: number, channelId: string, messageId: string, announced: Level, changed = false) {
+    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = ?, dirty = ? WHERE id = ?', channelId, messageId, announced, changed ? 1 : 0, id);
   }
-  synced(id: number, announced: Level) { this.run('UPDATE alerts SET pinged_level = ?, dirty = 0 WHERE id = ?', announced, id); }
+  synced(id: number, announced: Level, changed = false) { this.run('UPDATE alerts SET pinged_level = ?, dirty = ? WHERE id = ?', announced, changed ? 1 : 0, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
 
@@ -206,12 +208,13 @@ export class Store {
 
   /** Asks for a Telegram message about an alert. */
   queueTelegram(id: number, at: number) { this.run(`UPDATE alerts SET telegram = 'pending', telegram_tries = 0, telegram_next_at = ? WHERE id = ?`, at, id); }
-  telegramDue(now: number) { return this.db.prepare(`SELECT id FROM alerts WHERE telegram = 'pending' AND telegram_next_at <= ? ORDER BY id`).pluck().all(now) as number[]; }
+  telegramDue(now: number) { return this.db.prepare(`SELECT id FROM alerts WHERE telegram = 'pending' AND telegram_next_at <= ? ORDER BY telegram_next_at, id`).pluck().all(now) as number[]; }
   /** Records one try. After the last one, the alert says that Telegram failed. */
   telegramTried(id: number, sent: boolean, nextAt: number) {
     this.run(`UPDATE alerts SET telegram_tries = telegram_tries + 1, telegram_next_at = ?, telegram = CASE WHEN ? THEN 'sent' WHEN telegram_tries >= 2 THEN 'failed' ELSE 'pending' END WHERE id = ?`, nextAt, sent ? 1 : 0, id);
     this.run(`UPDATE alerts SET dirty = 1 WHERE id = ? AND telegram = 'failed'`, id);
   }
+  telegramLater(id: number, at: number) { this.run('UPDATE alerts SET telegram_next_at = ? WHERE id = ?', at, id); }
   dropTelegram(id: number) { this.run('UPDATE alerts SET telegram = NULL WHERE id = ?', id); }
 
   /** Flagged messages in a channel that still exist as far as Herald knows. */
@@ -255,7 +258,7 @@ export class Store {
 
   get<K extends keyof Settings>(key: K): Settings[K] {
     const value = this.db.prepare('SELECT value FROM settings WHERE key = ?').pluck().get(key) as string | undefined;
-    return value === undefined ? DEFAULT_SETTINGS[key] : JSON.parse(value);
+    return value === undefined ? structuredClone(DEFAULT_SETTINGS[key]) : JSON.parse(value);
   }
   set<K extends keyof Settings>(key: K, value: Settings[K]) {
     this.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
