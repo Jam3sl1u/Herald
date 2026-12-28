@@ -28,15 +28,15 @@ describe('the real program', { concurrency: 3 }, () => {
   });
 
   test('a claim made just before a crash is not lost, even if it was never shown', async t => {
-    const { fake, program, sam, helper, rides, staff, waitForAlerts } = await watchingProgram(t);
+    const { fake, program, sam, helper, rides, waitForAlerts } = await watchingProgram(t, { expectErrors: true });
     fake.post(sam, rides, SCAM);
     const [alert] = await waitForAlerts(1);
-    const limit = fake.limit('PATCH', new RegExp(`/channels/${staff}/messages`), 0, 30);
+    fake.fail('PATCH', /messages/, 500, 0, Infinity, { body: /is taking care/ });
     await fake.click(helper, alert, MINE);
-    await until(() => limit.denied, 'the edit to be held up');
+    await until(() => /Posting/.test(program.output), 'the edit that shows the claim to fail');
     await program.kill();
     assert.deepEqual(labels(alert), [MINE, 'Open message']);
-    limit.times = 0;
+    fake.recover();
     await program.start();
     await until(() => labels(alert).includes(BACK), 'the claim to show');
     assert.ok(alert.embeds[0].description.includes(`<@${helper.id}> is taking care`));
