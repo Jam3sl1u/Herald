@@ -64,8 +64,8 @@ The media team has to keep watching many Discord channels for scams and spam. He
 5. If a high alert is unclaimed after 10 minutes, Herald pings the backup person once on Discord and Telegram.
 
 ```
-🔴 HIGH (89) · Likely scam
-@sam · in the server 1 yr 11 mo · 0 earlier alerts
+🔴 HIGH (94) · Likely scam
+@sam · in the server 1 yr 11 mo · 0 earlier alerts in 30 days
 "Giving away my MacBook for free, dm me"
 
 Why: pricey item for free +40 · posted in 4 channels +45 · asks for a DM +15
