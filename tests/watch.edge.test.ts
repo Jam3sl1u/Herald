@@ -76,7 +76,8 @@ describe('unusual messages', () => {
     const world = await watchedServer(t);
     const random = new Random(7);
     const odd = ['```', '`'.repeat(3900), '**__~~||', '@everyone @here', '\u202e reversed', '\u0000', '😀'.repeat(1900), 'ﷺ'.repeat(3900), '[a](https://b.example)', '# big\n>>> quote', '\n'.repeat(3000), ...Array.from({ length: 25 }, () => random.text(300).toWellFormed())];
-    for (const text of odd) world.fake.post(world.sam, world.rides, `${HIGH} ${text}`.slice(0, 4000).toWellFormed());
+    // From different people, because one person's copies share an alert.
+    for (const text of odd) world.fake.post(world.fake.member('Someone'), world.rides, `${HIGH} ${text}`.slice(0, 4000).toWellFormed());
     const posted = await waitForAlerts(world, odd.length);
     assert.equal(posted.length, odd.length);
     for (const alert of posted) {
