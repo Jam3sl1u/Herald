@@ -360,41 +360,11 @@ Herald only makes outgoing connections, so it needs no open port, domain, or web
 
 On the VPS, keep these in `/etc/herald.env`, owned by root with mode 600. Never commit them. GitHub Actions only runs the type check and tests, so it needs no tokens. If deployment is ever automated through Actions, store the values it needs as GitHub Actions secrets.
 
-```ini
-# /etc/systemd/system/herald.service
-[Unit]
-Description=Herald Discord safety bot
-After=network-online.target
-Wants=network-online.target
+The systemd service is in `deploy/herald.service`. It runs as its own `herald` user, restarts after any stop, can only write to `/var/lib/herald`, and is capped at 512 MB of memory so a Herald fault can't starve Chariot. Node must be installed system-wide, because the service can't see a copy installed with nvm in a home folder.
 
-[Service]
-User=herald
-WorkingDirectory=/opt/herald
-EnvironmentFile=/etc/herald.env
-ExecStart=/usr/bin/node --import tsx src/index.ts
-Restart=always
-RestartSec=5
-StateDirectory=herald
-MemoryMax=512M
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
+**First install:** follow the README. `deploy/install.sh` is safe to run again and keeps the settings and database.
 
-[Install]
-WantedBy=multi-user.target
-```
-
-Set the `ExecStart` path to wherever `which node` points. Node must be installed system-wide, because `ProtectHome` blocks a copy installed with nvm in a home folder. The memory cap keeps a Herald fault from starving Chariot.
-
-**First install**
-
-1. Create a new Discord application and bot, turn on Message Content, and invite it with the permissions above.
-2. Create the `herald` system user, clone the repo to `/opt/herald`, and run `npm ci`.
-3. Add the environment file and service file, then run `sudo systemctl enable --now herald`.
-4. In Discord, run `/herald setup`, then `/herald channels`, then `/herald status`.
-
-**Updating:** `git pull && npm ci && sudo systemctl restart herald`
+**Updating:** `sudo /opt/herald/deploy/update.sh`. It prepares the new version beside the running one and checks it before switching. If the new version doesn't start, the old one comes back with the database as it was.
 
 **Logs:** `journalctl -u herald`
 
