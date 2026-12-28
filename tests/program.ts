@@ -50,10 +50,14 @@ export class Program {
   }
   /** True once this many of Herald's minutes have passed since it started. */
   minutes(count: number) { return Date.now() - this.startedAt > (count + 1) * Number(this.settings.TEST_MINUTE_MS ?? 50); }
-  /** Moves the clock forward, for Herald and for Discord. */
-  advance(ms: number) {
+  /** Moves the clock forward, for Herald and for Discord. Await it before posting something that must get the new time. */
+  async advance(ms: number) {
     this.ahead += ms;
-    if (this.child.connected) this.child.send({ ahead: this.ahead });
+    if (!this.child.connected) return;
+    const { ahead, child } = this;
+    const changed = new Promise<void>(resolve => child.on('message', got => { if (got === ahead) resolve(); }));
+    child.send({ ahead });
+    await Promise.race([changed, this.exited]);
   }
 }
 

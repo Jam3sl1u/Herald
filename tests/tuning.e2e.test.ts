@@ -16,7 +16,7 @@ describe('the real program', { concurrency: 4 }, () => {
     assert.equal(alerts().length, 0);
     fake.post(sam, rides, 'so Zorb\u200bified again');
     assert.match((await waitForAlerts(1))[0].embeds[0].title, /HIGH/);
-    program.advance(5 * 60_000);
+    await program.advance(5 * 60_000);
     await program.restart();
     fake.post(sam, rides, `${NEUTRAL}!`);
     await waitForAlerts(2);
