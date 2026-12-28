@@ -114,6 +114,8 @@ export class FakeDiscord {
   dispatch(event: string, data: unknown) {
     this.socket?.send(JSON.stringify({ op: 0, t: event, s: ++this.sequence, d: data }));
   }
+  /** Cuts the connection, as Discord does now and then. */
+  drop(code = 4009) { this.socket!.close(code); }
 
   private connect(socket: WebSocket) {
     this.socket = socket;
