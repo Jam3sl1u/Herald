@@ -29,6 +29,11 @@ export function codeBox(text: string): string {
 /** True when Discord says a message or channel no longer exists. */
 export const isGone = (error: unknown) => error instanceof DiscordAPIError && (error.code === 10008 || error.code === 10003);
 
+/** A button that `Actions` handles. `about` is the person the click concerns, if it matters. */
+export const button = (style: 'Primary' | 'Secondary' | 'Danger', label: string, action: string, alertId: number, about = '') =>
+  new ButtonBuilder().setStyle(ButtonStyle[style]).setLabel(label).setCustomId(`alert:${action}:${alertId}:${about}`);
+export const buttonRow = (...buttons: ButtonBuilder[]) => new ActionRowBuilder<ButtonBuilder>().addComponents(buttons);
+
 /** Keeps the staff channel in step with the saved alerts. */
 export class Alerts {
   private readonly running = new Map<number, Promise<unknown>>();
@@ -111,13 +116,17 @@ export class Alerts {
         `<@${alert.authorId}> (${escapeMarkdown(alert.authorName ?? 'unknown')}) · ${joined} · ${plural(this.store.earlierAlerts(alert.id), 'earlier alert')} in 30 days`,
         codeBox(alert.content ?? ''),
         `**Why:** ${reasons.join(' · ')}`,
+        alert.claimedBy && `👤 <@${alert.claimedBy}> is taking care of this`,
         alert.edited && '✏️ Edited after it was posted',
       ].filter(Boolean).join('\n'))
       .setFooter({ text: `Alert ${alert.id}${this.store.get('trial') ? ' · Trial mode: nobody was pinged' : ''}` })
       .setTimestamp(alert.createdAt);
     if (copies.length > 1) embed.addFields({ name: `⚠ Posted ${copies.length} times in ${plural(new Set(copies.map(copy => copy.channelId)).size, 'channel')}`, value: this.links(copies) });
-    const buttons = first ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Open message').setURL(messageLink(first.channelId, first.messageId, this.guildId))] : [];
-    return { embeds: [embed], components: buttons.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)] : [] };
+    const buttons: ButtonBuilder[] = [];
+    if (alert.status === 'open') buttons.push(button('Primary', "I'll take care of it", 'claim', alert.id));
+    if (alert.status === 'claimed') buttons.push(button('Secondary', 'Hand it back', 'back', alert.id));
+    if (first) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Open message').setURL(messageLink(first.channelId, first.messageId, this.guildId)));
+    return { embeds: [embed], components: buttons.length ? [buttonRow(...buttons)] : [] };
   }
 
   /** A link to every copy, or as many as fit in one field. */
