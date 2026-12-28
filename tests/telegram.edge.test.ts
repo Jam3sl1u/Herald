@@ -14,7 +14,9 @@ async function setup(t: TestContext, options = {}) {
   let clock = Date.now();
   world.fake.now = () => clock;
   telegram.limit.now = () => clock;
-  return Object.assign(world, { telegram, minute: async (count = 1) => { for (let i = 0; i < count; i++) { clock += MINUTE; await world.bot.tick(); await world.bot.idle(); } } });
+  /** Lets minutes pass. Someone takes every alert first, so nothing else is sent about them. */
+  const claimAll = () => { for (let id = 1; world.store.alert(id); id++) world.store.claim(id, world.helper.id); };
+  return Object.assign(world, { telegram, minute: async (count = 1) => { claimAll(); for (let i = 0; i < count; i++) { clock += MINUTE; await world.bot.tick(); await world.bot.idle(); } } });
 }
 
 describe("within Telegram's limit of 20 messages a minute", () => {
@@ -92,6 +94,19 @@ test('a Telegram that never answers holds nothing else up', async t => {
   const started = performance.now();
   await world.minute();
   assert.ok(performance.now() - started < 1200, `one round took ${Math.round(performance.now() - started)} ms for 10 messages`);
+});
+
+test('a round that meets an alert still being posted leaves its message for later, so the link is right', async t => {
+  const world = await setup(t);
+  const { fake, bot, sam, rides, staff, telegram } = world;
+  const limit = fake.limit('POST', new RegExp(`/channels/${staff}/messages`), 0, 0.3);
+  fake.post(sam, rides, HIGH);
+  await until(() => limit.denied, 'the post to be held up');
+  // Only this part of the round, as when the alert arrives halfway through one.
+  await bot['alerts'].sendTelegrams();
+  await settled(fake, bot);
+  assert.equal(telegram.delivered.length, 1);
+  assert.ok(telegram.delivered[0].includes(alertsIn(fake, staff)[0].id));
 });
 
 test('unusual channel names and many channels fit in one message', async t => {
