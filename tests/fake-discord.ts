@@ -19,6 +19,9 @@ export type Member = { id: string; name: string; bot: boolean; roles: string[]; 
 export type Shown = Interaction | any;
 type Failure = { method: string; path: RegExp; status: number; code: number; times: number };
 
+/** Like Discord's: so many requests per window. `denied` counts the ones that were refused. */
+type Limit = { method: string; path: RegExp; allowed: number; seconds: number; times: number; global: boolean; used: number; resetAt: number; denied: number };
+
 /** Waits for something asynchronous to become true, and fails loudly if it never does. */
 export async function until<T>(check: () => T | Promise<T>, what = 'condition', ms = 3_000): Promise<NonNullable<T>> {
   const deadline = Date.now() + ms;
@@ -42,6 +45,7 @@ export class FakeDiscord {
   private readonly members = new Map<string, Member>();
   private readonly interactions = new Map<string, Interaction>();
   private readonly failures: Failure[] = [];
+  private readonly limits: Limit[] = [];
   private sequence = 0;
   private counter = 0n;
   private socket?: WebSocket;
@@ -77,6 +81,34 @@ export class FakeDiscord {
   recover() { this.failures.length = 0; }
   sent(method: string, path: RegExp) { return this.requests.filter(r => r.method === method && path.test(r.path)); }
 
+  /** Limits matching requests, as Discord does. With 0 allowed, refuses `times` requests and then none. */
+  limit(method: string, path: RegExp, allowed: number, seconds: number, { times = allowed ? Infinity : 1, global = false } = {}) {
+    const limit: Limit = { method, path, allowed, seconds, times, global, used: 0, resetAt: 0, denied: 0 };
+    this.limits.push(limit);
+    return limit;
+  }
+  /** Answers "too many requests" when a limit is reached. Otherwise tells Herald how many are left. */
+  private isLimited(method: string, path: string, res: ServerResponse) {
+    const limit = this.limits.find(l => l.method === method && l.path.test(path) && l.times > 0);
+    if (!limit) return false;
+    if (Date.now() >= limit.resetAt) Object.assign(limit, { used: 0, resetAt: Date.now() + limit.seconds * 1000 });
+    const wait = Math.max(0.001, (limit.resetAt - Date.now()) / 1000);
+    const refuse = limit.used++ >= limit.allowed;
+    if (limit.allowed) {
+      res.setHeader('x-ratelimit-limit', limit.allowed);
+      res.setHeader('x-ratelimit-remaining', Math.max(0, limit.allowed - limit.used));
+      res.setHeader('x-ratelimit-reset-after', wait);
+      res.setHeader('x-ratelimit-bucket', `${method}-${limit.path.source.length}`);
+    }
+    if (!refuse) return false;
+    limit.times--;
+    limit.denied++;
+    if (limit.global) res.setHeader('x-ratelimit-global', 'true');
+    res.writeHead(429, { 'content-type': 'application/json', 'retry-after': String(wait), 'x-ratelimit-scope': limit.global ? 'global' : 'user' });
+    res.end(JSON.stringify({ message: 'You are being rate limited.', retry_after: wait, global: limit.global }));
+    return true;
+  }
+
   dispatch(event: string, data: unknown) {
     this.socket?.send(JSON.stringify({ op: 0, t: event, s: ++this.sequence, d: data }));
   }
@@ -88,6 +120,7 @@ export class FakeDiscord {
     socket.on('message', raw => {
       const packet = JSON.parse(String(raw));
       if (packet.op === 1) send(11, null);
+      if (packet.op === 6) send(9, false);
       if (packet.op !== 2) return;
       this.identifies.push(packet.d);
       this.dispatch('READY', {
@@ -263,6 +296,7 @@ export class FakeDiscord {
     const text = Buffer.concat(chunks).toString();
     const body = text ? JSON.parse(text) : undefined;
     const method = req.method!;
+    if (this.isLimited(method, path, res)) return;
     this.requests.push({ method, path, body });
     const reply = (status: number, data?: unknown) => {
       res.writeHead(status, data === undefined ? {} : { 'content-type': 'application/json' });
