@@ -306,6 +306,7 @@ export class FakeDiscord {
 
   /** Rejects messages the real Discord would reject. */
   private invalid(body: any): string | null {
+    if ((body.nonce?.length ?? 0) > 25) return 'nonce is too long';
     if ((body.content?.length ?? 0) > 2000) return 'content is over 2000 characters';
     let total = 0;
     for (const embed of body.embeds ?? []) {
