@@ -77,6 +77,7 @@ test('is posted once, even after a restart, and late if Herald was off at 6 pm',
   await flag(world, sam, rides, LOW);
   await world.restart(() => set('2026-06-30T20:00'));
   await world.bot.idle();
+  await at('2026-06-30T20:01');
   assert.equal(summaries().length, 1);
   await world.restart();
   await at('2026-06-30T20:05');

@@ -52,6 +52,7 @@ describe('a summary of several messages', () => {
     fake.fail('POST', new RegExp(`/channels/${staff}/messages`), 503, 0, Infinity, { body: new RegExp(ids[59]) });
     await at('2026-06-30T18:00');
     await world.restart(() => { set('2026-06-30T20:00'); fake.recover(); });
+    await world.bot.idle();
     await world.bot.tick();
     assert.deepEqual(new Set(links(posts(), ids)), new Set([1]));
   });
@@ -84,9 +85,10 @@ test('a broken staff channel for three days loses nothing', async t => {
   assert.deepEqual(links(posts(), ids), ids.map(() => 1));
 });
 
-test('items found while catching up after 6 pm are not lost', async t => {
+test('waits until Herald has caught up, so late items are in it', async t => {
   const world = await setup(t);
-  const { fake, bot, sam, rides, at, set, posts } = world;
+  const { fake, bot, sam, rides, at, set, low, posts } = world;
+  await low(1);
   await bot.tick();
   let release = () => {};
   let id = '';
@@ -100,6 +102,7 @@ test('items found while catching up after 6 pm are not lost', async t => {
   release();
   await settled(fake, world.bot);
   await at('2026-06-30T18:11');
+  assert.deepEqual(links(posts(), [id]), [1], 'in the summary of the same day');
   await at('2026-07-01T18:00');
   assert.deepEqual(links(posts(), [id]), [1]);
 });
