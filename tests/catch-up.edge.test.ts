@@ -114,13 +114,13 @@ describe('unusual gaps', () => {
     const world = await watchedServer(t);
     const { fake, sam, rides, staff } = world;
     await world.bot.tick();
-    for (let i = 0; i < 2; i++) {
-      const before = fake.identifies.length;
+    for (let i = 1; i <= 2; i++) {
       fake.post(sam, rides, `${HIGH} ${i}`, { silent: true });
       fake.drop();
-      await until(() => fake.identifies.length > before, 'a new connection', 10_000);
+      await until(() => !world.bot.connected, 'the drop to be noticed');
+      await until(() => world.bot.connected && alertsIn(fake, staff).length === i, `alert ${i} after connecting again`, 15_000);
+      await settled(fake, world.bot);
     }
-    await until(() => alertsIn(fake, staff).length === 2, 'two alerts', 10_000);
   });
 });
 
