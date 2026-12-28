@@ -21,7 +21,7 @@ test('35 days in the life of the real program', { timeout: 55_000 }, async t => 
   const plain = (pattern: RegExp) => fake.messagesIn(staff).filter(message => pattern.test(message.content));
   const alertAbout = (day: number, what: string) => alerts().find(alert => alert.embeds[0].description?.includes(`${what} day${day}.`));
   // Start at noon Pacific, so every day looks the same.
-  program.advance(DateTime.fromMillis(fake.now(), { zone: 'America/Los_Angeles' }).plus({ days: 1 }).set({ hour: 12, minute: 0 }).toMillis() - fake.now());
+  await program.advance(DateTime.fromMillis(fake.now(), { zone: 'America/Los_Angeles' }).plus({ days: 1 }).set({ hour: 12, minute: 0 }).toMillis() - fake.now());
 
   let pings = 0, sent = 0, deleted = 0;
   for (let day = 1; day <= 35; day++) {
@@ -35,7 +35,8 @@ test('35 days in the life of the real program', { timeout: 55_000 }, async t => 
       const ask = await fake.click(helper, alert, 'Delete and warn');
       await until(() => ask.followUps.length, `the question of day ${day}`);
       await fake.click(helper, ask.followUps[0], 'Yes, delete and warn');
-      await until(() => !fake.messagesIn(rides).some(message => message.id === scam), `the deletion of day ${day}`);
+      await until(() => /was delivered/.test(JSON.stringify(alert.embeds)), `the warning of day ${day}`);
+      assert.ok(!fake.messagesIn(rides).some(message => message.id === scam));
       deleted++;
     } else {
       await fake.click(helper, alert, "I'll take care of it");
@@ -46,18 +47,20 @@ test('35 days in the life of the real program', { timeout: 55_000 }, async t => 
       fake.post(sam, drivers, `${SCAM} zebra-second day${day}.`);
       await until(() => alertAbout(day, 'zebra-second'), `the second alert of day ${day}`);
       await until(() => telegram.delivered.length === sent + 1, `Telegram on day ${day}`);
-      program.advance(HOUR / 4);
+      await program.advance(HOUR / 4);
       pings++;
       sent += 2;
       await until(() => plain(/nobody has taken/i).length === pings, `the backup ping of day ${day}`);
     }
     await until(() => telegram.delivered.length === sent, `Telegram on day ${day}`);
-    // Some nights it restarts or crashes.
+    // Some nights it restarts or crashes, once it has noted that Telegram got the message.
+    const noon = fake.now() / 1000 - 3600;
+    while (Number(/Last message sent <t:(\d+)/.exec((await fake.command(admin, 'status')).text)?.[1] ?? 0) < noon) await new Promise(resolve => setTimeout(resolve, 20));
     if (day % 7 === 0) await program.restart();
     if (day % 11 === 0) { await program.kill(); await program.start(); }
-    program.advance(8 * HOUR);
+    await program.advance(8 * HOUR);
     await until(() => plain(/Daily summary/).some(message => message.content.includes(low)), `the summary of day ${day}`);
-    program.advance(DateTime.fromMillis(fake.now(), { zone: 'America/Los_Angeles' }).plus({ days: 1 }).set({ hour: 12, minute: 0 }).toMillis() - fake.now());
+    await program.advance(DateTime.fromMillis(fake.now(), { zone: 'America/Los_Angeles' }).plus({ days: 1 }).set({ hour: 12, minute: 0 }).toMillis() - fake.now());
   }
 
   await until(() => plain(/Alert expired/).length >= 5, 'old alerts to expire');
