@@ -12,6 +12,9 @@ main() {
   source "$(dirname "$(readlink -f "$0")")/common.sh"
   require_root
   find_node >/dev/null
+  # Held until this script ends.
+  exec 9>/run/herald-update.lock
+  flock --nonblock 9 || fail "Another update is already running."
   cd "$APP"
   [[ -z $(git status --porcelain) ]] || fail "Files in $APP were changed by hand. Undo that first: git -C $APP status"
 
@@ -20,7 +23,10 @@ main() {
   cd "$NEXT"
   local old
   old=$(git rev-parse HEAD)
-  git pull --quiet --ff-only
+  if ! git pull --quiet --ff-only; then
+    rm -rf "$NEXT"
+    fail "Couldn't download the new version. Nothing changed, and Herald is still running."
+  fi
   if [[ $(git rev-parse HEAD) == "$old" ]]; then
     rm -rf "$NEXT"
     echo "Herald is already up to date."
