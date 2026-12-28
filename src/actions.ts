@@ -68,6 +68,7 @@ export class Actions {
     }
     if (!this.store.handBack(alert.id, me)) await this.tell(click, this.whyNot(alert.id, me));
     await this.alerts.sync(alert.id);
+    await this.alerts.backupPings();
   }
 
   /** An admin's choice about someone else's claim. */
@@ -77,6 +78,7 @@ export class Actions {
     const result = !done ? 'That changed while you were choosing. Please check the alert.' : action === 'release' ? 'Handed back.' : 'It\'s yours.';
     await this.close(click, result);
     await this.alerts.sync(alert.id);
+    await this.alerts.backupPings();
   }
 
   /** Replaces a private question with its answer. Failing to do so never stops the work itself. */

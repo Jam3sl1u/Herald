@@ -41,6 +41,7 @@ export class Bot {
     this.jobs = new Jobs({
       'saving the time': () => this.saveTime(),
       'posting alerts': () => this.alerts.retry(),
+      'backup pings': () => this.alerts.backupPings(),
       'sending to Telegram': () => this.alerts.sendTelegrams(),
     });
     this.commands = new Commands(store, config.telegram !== null);
@@ -74,6 +75,7 @@ export class Bot {
     if (!guild) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
     await guild.commands.set(COMMANDS);
     this.jobs.start();
+    void this.tick();
     log.info('Herald is ready.');
   }
 

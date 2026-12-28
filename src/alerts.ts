@@ -14,6 +14,7 @@ const WARNING_RESULT = {
 };
 const DAY = 86_400_000;
 const SHOWN_TEXT = 2000;
+const BACKUP_AFTER_MS = 10 * 60_000;
 
 /** "1 yr 11 mo", rounded down. */
 export function timeInServer(joinedAt: number, at: number): string {
@@ -68,6 +69,44 @@ export class Alerts {
     if (failed.length) log.error(`Posting ${plural(failed.length, 'alert')}`, failed[0]);
   }
 
+  /** Pings the admin list, and tells Telegram, about high alerts nobody took within 10 minutes. */
+  async backupPings() {
+    const trial = this.store.get('trial');
+    for (const id of this.store.escalate(this.now() - BACKUP_AFTER_MS, this.now())) {
+      if (trial) this.store.backupPinged(id, this.now());
+      else if (this.telegram) {
+        this.store.queueTelegram(id, this.now());
+        void this.sendTelegram(id);
+      }
+    }
+    if (trial) return;
+    for (const id of this.store.backupPingsDue()) {
+      const error = await this.inTurn(`backup ${id}`, () => this.backupPing(id));
+      if (error) log.error(`Backup ping for alert ${id}`, error);
+    }
+  }
+
+  private async backupPing(id: number) {
+    // Another round may have done it while this one waited its turn.
+    if (!this.store.backupPingsDue().includes(id)) return;
+    const alert = this.store.alert(id)!;
+    const channel = await this.channel(alert.staffChannelId ?? this.store.get('staffChannelId'));
+    const guild = this.client.guilds.cache.get(this.guildId)!;
+    const users: string[] = [];
+    for (const admin of this.store.get('admins')) {
+      const left = await guild.members.fetch({ user: admin, force: true }).then(() => false, error => error instanceof DiscordAPIError && error.code === 10007);
+      if (!left) users.push(admin);
+    }
+    const roles = users.length ? [] : this.store.get('staffRoles');
+    await channel.send({
+      content: `⏰ Nobody has taken this high alert yet. ${[...users.map(user => `<@${user}>`), ...roles.map(role => `<@&${role}>`)].join(' ')}`,
+      allowedMentions: { parse: [], users, roles },
+      ...(alert.staffMessageId ? { reply: { messageReference: alert.staffMessageId, failIfNotExists: false } } : {}),
+      nonce: `backup-${id}`, enforceNonce: true,
+    });
+    this.store.backupPinged(id, this.now());
+  }
+
   /** Runs work with the same name one at a time, so an older update can't land last. Resolves to the error, if any. */
   private inTurn(name: string, work: () => Promise<void>): Promise<unknown> {
     const turn = (this.running.get(name) ?? Promise.resolve()).then(work).then(() => null, error => error ?? new Error()).finally(() => {
@@ -81,7 +120,9 @@ export class Alerts {
     let alert = this.store.alert(id);
     if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
-    const tellPeople = isNews && !alert.flaggedBy && !this.store.get('trial');
+    const trial = this.store.get('trial');
+    const tellPeople = isNews && !alert.flaggedBy && !trial;
+    if (isNews && trial && alert.level === 'high') this.store.backupPinged(id, this.now());
     if (tellPeople && this.telegram && alert.level === 'high' && !alert.telegram) this.store.queueTelegram(id, this.now());
     const roles = tellPeople ? this.rolesFor(alert.level) : [];
     const mentions = roles.map(role => `<@&${role}>`).join(' ');
@@ -127,7 +168,7 @@ export class Alerts {
     const names = [...new Set(copies.map(copy => copy.channelId))].map(id => `#${this.channelName(id)}`);
     const shown = names.length > 5 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
     return [
-      `🔴 High alert in ${listOf(shown)}`,
+      `${alert.escalatedAt ? '⏰ Nobody has taken this high alert yet, in' : '🔴 High alert in'} ${listOf(shown)}`,
       `Why: ${alert.reasons.map(reason => RULE_LABELS[reason.rule]).join(', ')}`,
       alert.staffMessageId ? messageLink(alert.staffChannelId!, alert.staffMessageId, this.guildId) : messageLink(copies[0].channelId, copies[0].messageId, this.guildId),
     ].join('\n');
