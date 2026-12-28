@@ -393,6 +393,7 @@ export class FakeDiscord {
       this.dispatch('MESSAGE_CREATE', { ...message, guild_id: GUILD_ID });
       return message;
     }
+    if ((m = match('GET', /^\/channels\/(\d+)$/))) return this.channels.get(m[1]) ?? this.threads.get(m[1]) ?? new ApiError(404, 10003);
     if ((m = match('GET', /^\/channels\/(\d+)\/messages$/))) {
       // Like Discord: the messages right after the given one, newest first.
       const after = BigInt(query.get('after') ?? 0);

@@ -45,6 +45,7 @@ export class Bot {
       'backup pings': () => this.alerts.backupPings(),
       'sending to Telegram': () => this.alerts.sendTelegrams(),
       'daily summary': () => postSummary(store, this.alerts, config.guildId, now()),
+      '30-day cleanup': () => this.alerts.expireOld(),
     });
     this.commands = new Commands(store, config.telegram !== null, now);
     client.on(Events.Error, error => log.error('Discord connection', error));
