@@ -1,6 +1,6 @@
 # Herald design
 
-Status: draft for James's review. Nothing is built yet.
+Status: approved by James on 2026-12-28, and replaced by the [Herald PRD](../../../documentation/prd/Herald_PRD_v1_0.md). Where they differ, follow the PRD. Notably, Herald runs on the same VPS as Chariot, not on Render, and any admin is the backup for unclaimed high alerts.
 
 Items marked **(my call)** were filled in by Claude and not decided by James. The open decisions are at the end.
 
