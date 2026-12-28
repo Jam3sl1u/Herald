@@ -88,23 +88,31 @@ export class Alerts {
       }
     }
     if (trial) return;
-    for (const id of this.store.backupPingsDue()) {
-      const error = await this.inTurn(`backup ${id}`, () => this.backupPing(id));
+    const due = this.store.backupPingsDue();
+    if (!due.length) return;
+    const admins = await this.presentAdmins();
+    for (const id of due) {
+      const error = await this.inTurn(`backup ${id}`, () => this.backupPing(id, admins));
       if (error) log.error(`Backup ping for alert ${id}`, error);
     }
   }
 
-  private async backupPing(id: number) {
+  /** The admin list without people who left. Someone who can't be looked up stays on it. */
+  private async presentAdmins() {
+    const guild = this.client.guilds.cache.get(this.guildId)!;
+    const present: string[] = [];
+    for (const admin of this.store.get('admins')) {
+      const left = await guild.members.fetch({ user: admin, force: true }).then(() => false, error => error instanceof DiscordAPIError && error.code === 10007);
+      if (!left) present.push(admin);
+    }
+    return present;
+  }
+
+  private async backupPing(id: number, users: string[]) {
     // Another round may have done it while this one waited its turn.
     if (!this.store.backupPingsDue().includes(id)) return;
     const alert = this.store.alert(id)!;
     const channel = await this.channel(alert.staffChannelId ?? this.store.get('staffChannelId'));
-    const guild = this.client.guilds.cache.get(this.guildId)!;
-    const users: string[] = [];
-    for (const admin of this.store.get('admins')) {
-      const left = await guild.members.fetch({ user: admin, force: true }).then(() => false, error => error instanceof DiscordAPIError && error.code === 10007);
-      if (!left) users.push(admin);
-    }
     const roles = users.length ? [] : this.store.get('staffRoles');
     await channel.send({
       content: `⏰ Nobody has taken this high alert yet. ${[...users.map(user => `<@${user}>`), ...roles.map(role => `<@&${role}>`)].join(' ')}`,
