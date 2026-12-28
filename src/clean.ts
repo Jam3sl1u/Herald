@@ -13,7 +13,7 @@ export function cleanText(raw: string): { text: string; disguised: boolean } {
 
   // Hidden characters count only between Latin letters. Emoji and some other scripts need them.
   if (/[a-z]\p{Cf}+[a-z]/iu.test(text)) disguised = true;
-  text = text.replace(/\p{Cf}/gu, '').toLowerCase();
+  text = text.replace(/\p{Cf}/gu, '').toLowerCase().replace(/ı/g, 'i');
 
   text = text.replace(/[\p{L}\p{N}]+/gu, word => {
     if (!/[a-z]/.test(word) || !/[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(word)) return word;
