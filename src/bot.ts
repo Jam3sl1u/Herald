@@ -44,7 +44,7 @@ export class Bot {
       'posting alerts': () => this.alerts.retry(),
       'backup pings': () => this.alerts.backupPings(),
       'sending to Telegram': () => this.alerts.sendTelegrams(),
-      'daily summary': () => postSummary(store, this.alerts, config.guildId, now()),
+      'daily summary': () => this.upToDate && postSummary(store, this.alerts, config.guildId, now()),
       '30-day cleanup': () => this.alerts.expireOld(),
     });
     this.commands = new Commands(store, config.telegram !== null, now);
@@ -91,9 +91,12 @@ export class Bot {
     if (guild && lastSeen !== null) this.watcher.catchUp(guild, Math.max(lastSeen - OVERLAP_MS, this.now() - LONGEST_GAP_MS));
   }
 
+  /** True when Herald is connected and has checked everything it missed. */
+  private get upToDate() { return this.connected && !this.watcher.catchingUp; }
+
   /** Saves the time only when nothing before it is still unchecked. */
   private saveTime() {
-    if (this.connected && !this.watcher.catchingUp) this.store.set('lastSeenAt', this.now());
+    if (this.upToDate) this.store.set('lastSeenAt', this.now());
   }
 
   /** Runs the once-a-minute work now. */

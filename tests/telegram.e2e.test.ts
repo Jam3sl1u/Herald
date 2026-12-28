@@ -39,13 +39,13 @@ describe('the real program', { concurrency: 3 }, () => {
     await until(() => /to Telegram/.test(program.output), 'the failure to be logged');
     await program.kill();
     await program.start();
-    program.advance(60_000);
+    await program.advance(60_000);
     await until(() => telegram.received.length === 2, 'the second try');
     await until(() => program.output.match(/to Telegram/g)!.length === 2, 'the wait to be logged');
-    program.advance(120_000);
+    await program.advance(120_000);
     await until(() => telegram.delivered.length, 'the message');
     await program.restart();
-    program.advance(600_000);
+    await program.advance(600_000);
     await fake.command(admin, 'status');
     assert.equal(telegram.delivered.length, 1);
   });

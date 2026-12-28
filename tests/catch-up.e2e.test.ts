@@ -15,7 +15,7 @@ describe('the real program', { concurrency: 3 }, () => {
     fake.post(sam, rides, SCAM, { silent: true });
     fake.post(sam, drivers, SCAM, { silent: true });
     fake.post(sam, random, `${SCAM} elsewhere`, { silent: true });
-    program.advance(HOUR);
+    await program.advance(HOUR);
     await program.start();
     const [alert] = await waitForAlerts(1);
     await until(() => /2 times in 2 channels/.test(JSON.stringify(alert.embeds)), 'both copies');
