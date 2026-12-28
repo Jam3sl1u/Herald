@@ -12,7 +12,7 @@ This document replaces the [design draft](../../docs/superpowers/specs/2026-12-2
 |---|---|
 | The media team no longer has to watch channels | After the trial week, staff rely on alerts instead of checking channels |
 | Risky messages surface quickly | An alert appears within 5 seconds of a post while Herald is connected |
-| Alerts are worth reading | Fewer than 1 in 4 medium and high alerts are marked false alarm by the end of the trial |
+| Alerts are worth reading | By the end of the trial, staff agree that at least 3 in 4 medium and high alerts were worth seeing |
 | One person handles each alert | No alert has two owners, and no member gets two warnings for one alert |
 
 **Not in this version:** AI message reading, WhatsApp, SMS, a web dashboard, support for more than one Discord server, reading text inside images, and detecting self-harm, grooming, or subtle harassment. Fixed rules do that last group badly, so don't tell staff that Herald covers it.
@@ -25,7 +25,7 @@ This document replaces the [design draft](../../docs/superpowers/specs/2026-12-2
 | Detection | Fixed rules, no AI: harmful words, selling, giveaways, time in the server |
 | Channels | Admins choose any number |
 | Alerts | Private staff channel on Discord first, Telegram second |
-| Ownership | People claim alerts |
+| Handling | Each alert has two choices: **Delete and warn**, or **I'll take care of it**, which makes that person the owner |
 | Repeats | One alert that says how many copies there are and where |
 | Deletion | Herald deletes only when a person clicks **Delete and warn**, then sends the member a warning DM |
 | Low risk | Daily summary at 6 pm Pacific, skipped when empty |
@@ -43,10 +43,10 @@ flowchart LR
   score -->|medium| staff["Staff channel, ping media"]
   score -->|high| both["Staff channel and Telegram, ping staff and media"]
   both -->|unclaimed 10 min| admin["Ping admins"]
-  staff --> claim["Someone claims it"]
+  staff --> claim["Someone picks an option"]
   both --> claim
   admin --> claim
-  claim --> out["Delete and warn, false alarm, or resolved"]
+  claim --> out["They handle it themselves, or click Delete and warn"]
 ```
 
 | Level | Points | What happens |
@@ -66,8 +66,10 @@ Why: pricey item for free +40 · same message in 3+ channels +45 · asks for a D
      (contact points reduced: long-time member)
 ⚠ Posted 4 times: #rides, #drivers, #general, #events
 
-[Open message] [I'll handle it] [Delete and warn] [False alarm] [Resolved]
+[Delete and warn] [I'll take care of it]    Open message ↗
 ```
+
+**Delete and warn** has Herald remove every copy and DM the member. **I'll take care of it** tells the team that this person owns it, and Herald does nothing more to the message. There is no separate button for false alarms or for marking an alert done.
 
 ## 4. Requirements
 
@@ -88,22 +90,21 @@ Why: pricey item for free +40 · same message in 3+ channels +45 · asks for a D
 | HER-011 | Show flagged text in a code block, so links in it can't be clicked by accident. |
 | HER-012 | If the same person posts the same message within 10 minutes, update the open alert instead of posting another. Show the copy count and a link to every copy. |
 | HER-013 | If copies or an edit raise the level, ping once more for the new level. |
-| HER-014 | At 6 pm Pacific, post a summary of low items: channel, reasons, and link, without text or names. On Mondays, add the number of alerts and false alarms per rule. |
+| HER-014 | At 6 pm Pacific, post a summary of low items: channel, reasons, and link, without text or names. On Mondays, add how many alerts each rule produced, and how many ended in **Delete and warn**. A rule with many alerts and few deletions may be too sensitive. |
 
 ### Handling
 
 | ID | Requirement |
 |---|---|
 | HER-020 | Only people with a staff or media role, or on the admin list, can act. Check this on every click. |
-| HER-021 | **I'll handle it** claims an alert. If two people click together, one wins and the other sees who has it. |
-| HER-022 | The claimer can release an alert. An admin can take over someone else's claim. |
-| HER-023 | Choosing an outcome on an unclaimed alert also claims it. On a claimed alert, only the claimer or an admin can choose one. |
+| HER-021 | **I'll take care of it** claims the alert and shows who has it. If two people click together, one wins and the other sees who has it. |
+| HER-022 | After a claim, that button becomes **Hand it back**, which leaves the alert without an owner again. An admin can take over someone else's claim. |
+| HER-023 | **Delete and warn** stays available after a claim, but only to the claimer or an admin. Nobody has to claim an alert before using it. |
 | HER-024 | **Delete and warn** asks for confirmation, deletes every listed copy, then sends one DM. |
 | HER-025 | If some copies can't be deleted, list them with links. Send the DM if at least one was deleted. |
 | HER-026 | If the DM can't be delivered, say so on the alert. |
 | HER-027 | Staff can right-click any message (long-press on a phone), choose Apps, then **Delete and warn**. This records an alert marked "Flagged by staff". It uses the same confirmation as the button, with an extra warning if the author is staff, media, or an admin. |
 | HER-028 | If a flagged message disappears another way, mark the alert and offer **Send warning**. Never send it automatically, because the member may have deleted their own message. |
-| HER-029 | **False alarm** stops alerts for that person posting that same message for 30 days. |
 
 ### Telegram and backup
 
@@ -111,7 +112,7 @@ Why: pricey item for free +40 · same message in 3+ channels +45 · asks for a D
 |---|---|
 | HER-030 | Send high alerts to one Telegram group with level, channel, reasons, and a link. Leave out the message text and member name. |
 | HER-031 | If Telegram fails, try 3 times over 3 minutes, then say so on the Discord alert. Herald works normally with no Telegram set up. |
-| HER-032 | If a high alert is unclaimed after 10 minutes, ping everyone on the admin list on Discord and send a second Telegram message. Do this once per alert. If someone gives up their claim after the 10-minute mark and admins haven't been pinged yet, ping them then. |
+| HER-032 | If a high alert is unclaimed after 10 minutes, ping everyone on the admin list on Discord and send a second Telegram message. Do this once per alert. If someone hands the alert back after the 10-minute mark and admins haven't been pinged yet, ping them then. |
 
 ### Admin commands
 
@@ -258,19 +259,19 @@ CREATE TABLE alerts (
   level            TEXT NOT NULL CHECK (level IN ('low','medium','high')),
   score            INTEGER NOT NULL,
   reasons          TEXT NOT NULL,             -- JSON [{rule, points}]
-  status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','claimed','closed')),
-  outcome          TEXT CHECK (outcome IN ('deleted','false_alarm','resolved')),
+  status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','claimed','deleted')),
   claimed_by       TEXT,
-  closed_by        TEXT,
+  deleted_by       TEXT,
   staff_channel_id TEXT,                      -- NULL for low alerts, which have no post
   staff_message_id TEXT,
   warning          TEXT CHECK (warning IN ('pending','sent','failed','unconfirmed')),
   telegram         TEXT CHECK (telegram IN ('pending','sent','failed')),
   telegram_tries   INTEGER NOT NULL DEFAULT 0,
+  high_since       INTEGER,                   -- when it became high; starts the 10 minutes
   escalated_at     INTEGER,
   created_at       INTEGER NOT NULL,          -- Unix ms
-  closed_at        INTEGER,
-  CHECK ((status = 'closed') = (outcome IS NOT NULL))
+  deleted_at       INTEGER,
+  CHECK ((status = 'deleted') = (deleted_by IS NOT NULL))
 );
 CREATE INDEX alerts_by_author ON alerts (author_id, fingerprint, created_at);
 CREATE INDEX alerts_by_status ON alerts (status, level, created_at);
@@ -290,18 +291,18 @@ CREATE TABLE alert_messages (
 
 **Repeats.** The tracker maps `(author, fingerprint)` to message ID, channel, and message time for the last 10 minutes. The fingerprint is a SHA-256 of the cleaned text without spaces, punctuation, or emoji, plus attachment names and sizes. It holds no message text. Use the message's own timestamp, so catch-up gives the same result as live messages.
 
-**Claims and outcomes.** Each is one conditional update. If it changes no rows, someone else got there first:
+**Claims and deletions.** Each is one conditional update. If it changes no rows, someone else got there first:
 
 ```sql
 UPDATE alerts SET status = 'claimed', claimed_by = ? WHERE id = ? AND status = 'open';
-UPDATE alerts SET status = 'closed', outcome = 'deleted', closed_by = ?, closed_at = ?, warning = 'pending'
- WHERE id = ? AND status <> 'closed';
+UPDATE alerts SET status = 'deleted', deleted_by = ?, deleted_at = ?, warning = 'pending'
+ WHERE id = ? AND status <> 'deleted';
 ```
 
 **Delete and warn.**
 
 1. Acknowledge the click right away. Discord allows 3 seconds.
-2. After confirmation, close the alert with the update above.
+2. After confirmation, mark the alert deleted with the update above.
 3. Delete each copy one by one. "Unknown message" (10008) counts as already gone.
 4. Send the DM. Code 50007 or 50278 means the member can't be reached, so save `failed`.
 5. Update the alert.
@@ -391,7 +392,7 @@ Set the `ExecStart` path to wherever `which node` points. Node must be installed
 | Step | Includes | Done when |
 |---|---|---|
 | 1. Scoring | `score.ts`, `rules.ts`, `repeats.ts` | Every expected result in section 5 passes as a test |
-| 2. Alerts | Database, message events, commands, alerts, claiming, catch-up | A test post in a watched channel can be claimed and closed, and 4 copies make one alert |
+| 2. Alerts | Database, message events, commands, alerts, claiming, catch-up | A test post in a watched channel can be claimed and handed back, and 4 copies make one alert |
 | 3. Delete and warn | Button, right-click action, DM, missing-message handling | All copies go, one DM arrives, and a member with DMs off shows as not delivered |
 | 4. Telegram and timers | Telegram, backup ping, summary, cleanup | An unclaimed high alert pings admins once, including after a restart |
 | 5. Launch | VPS install and trial week | Points are tuned and an admin turns trial mode off |

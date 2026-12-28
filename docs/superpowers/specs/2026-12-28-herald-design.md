@@ -1,6 +1,6 @@
 # Herald design
 
-Status: approved by James on 2026-12-28, and replaced by the [Herald PRD](../../../documentation/prd/Herald_PRD_v1_0.md). Where they differ, follow the PRD. Notably, Herald runs on the same VPS as Chariot, not on Render, and any admin is the backup for unclaimed high alerts.
+Status: approved by James on 2026-12-28, and replaced by the [Herald PRD](../../../documentation/prd/Herald_PRD_v1_0.md). Where they differ, follow the PRD. Notably, Herald runs on the same VPS as Chariot, not on Render, anyone on the admin list is the backup for unclaimed high alerts, and alerts have two choices instead of four buttons.
 
 Items marked **(my call)** were filled in by Claude and not decided by James. The open decisions are at the end.
 
