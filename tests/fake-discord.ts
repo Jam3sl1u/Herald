@@ -37,6 +37,8 @@ export class FakeDiscord {
   /** The current time for everything this server creates. Tests can move it. */
   now = () => Date.now();
   commands: any[] = [];
+  /** While set, requests for active threads wait for it. */
+  hold?: Promise<void>;
   /** Set by the test harness: waits for Herald to finish what it started. */
   settle = async () => {};
   private readonly roles = new Map<string, any>();
@@ -85,6 +87,9 @@ export class FakeDiscord {
     this.socket?.send(JSON.stringify({ op: 0, t: event, s: ++this.sequence, d: data }));
   }
 
+  /** Cuts the connection and refuses to continue the old session, as after a long outage. */
+  drop(code = 4009) { this.socket!.close(code); }
+
   /** Waits until Herald has received everything sent so far. */
   delivered() {
     return new Promise<void>(resolve => {
@@ -100,6 +105,7 @@ export class FakeDiscord {
     socket.on('message', raw => {
       const packet = JSON.parse(String(raw));
       if (packet.op === 1) send(11, null);
+      if (packet.op === 6) send(9, false);
       if (packet.op !== 2) return;
       this.identifies.push(packet.d);
       this.dispatch('READY', {
@@ -338,6 +344,7 @@ export class FakeDiscord {
       res.writeHead(status, data === undefined ? {} : { 'content-type': 'application/json' });
       res.end(data === undefined ? undefined : JSON.stringify(data));
     };
+    if (path.endsWith('/threads/active')) await this.hold;
     const failure = this.failures.find(f => f.times > 0 && f.method === method && f.path.test(path));
     if (failure) {
       failure.times--;
@@ -351,7 +358,7 @@ export class FakeDiscord {
   }
 
   /** Returns the response body, null for "no content", an ApiError, or undefined for an unknown route. */
-  private route(method: string, path: string, body: any, _query: URLSearchParams): unknown {
+  private route(method: string, path: string, body: any, query: URLSearchParams): unknown {
     const match = (verb: string, pattern: RegExp) => (method === verb ? path.match(pattern) : null);
     let m: RegExpMatchArray | null;
     if (match('GET', /^\/gateway\/bot$/)) {
@@ -385,6 +392,12 @@ export class FakeDiscord {
       this.dispatch('MESSAGE_CREATE', { ...message, guild_id: GUILD_ID });
       return message;
     }
+    if ((m = match('GET', /^\/channels\/(\d+)\/messages$/))) {
+      // Like Discord: the messages right after the given one, newest first.
+      const after = BigInt(query.get('after') ?? 0);
+      return this.messagesIn(m[1]).filter(message => BigInt(message.id) > after).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)).slice(0, Number(query.get('limit') ?? 50)).reverse();
+    }
+    if (match('GET', /^\/guilds\/\d+\/threads\/active$/)) return { threads: [...this.threads.values()], members: [] };
     if ((m = match('GET', /^\/channels\/(\d+)\/messages\/(\d+)$/))) return this.messages.get(m[1])?.get(m[2]) ?? new ApiError(404, 10008);
     if ((m = match('DELETE', /^\/channels\/(\d+)\/messages\/(\d+)$/))) {
       if (!this.messages.get(m[1])?.has(m[2])) return new ApiError(404, 10008);
