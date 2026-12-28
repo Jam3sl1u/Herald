@@ -188,6 +188,14 @@ export class Store {
     return this.run(`UPDATE alerts SET status = 'deleted', deleted_by = ?, deleted_at = ?, warning = 'pending', dirty = 1 WHERE id = ? AND status <> 'deleted'`, by, at, id) === 1;
   }
 
+  /** Puts an alert back as it was, when not one copy could be deleted. */
+  undoDelete(id: number) {
+    this.run(`UPDATE alerts SET status = iif(claimed_by IS NULL, 'open', 'claimed'), deleted_by = NULL, deleted_at = NULL, warning = NULL, dirty = 1 WHERE id = ? AND status = 'deleted'`, id);
+  }
+  setWarning(id: number, warning: NonNullable<Alert['warning']>) { this.run('UPDATE alerts SET warning = ?, dirty = 1 WHERE id = ?', warning, id); }
+  /** After a stop nobody knows whether these arrived. A missed warning is better than two. */
+  closeUnfinishedWarnings() { this.run(`UPDATE alerts SET warning = 'unconfirmed', dirty = 1 WHERE warning = 'pending'`); }
+
   // Settings
 
   get<K extends keyof Settings>(key: K): Settings[K] {
