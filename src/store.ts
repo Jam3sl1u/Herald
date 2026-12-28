@@ -53,12 +53,14 @@ export type Settings = {
   trialSince: number | null;
   /** The last daily summary: its Pacific date, and when it was made. */
   lastSummary: { date: string; at: number } | null;
+  /** Pages of a summary that still have to be posted. */
+  summaryPages: string[];
   /** When Herald was last connected and up to date. */
   lastSeenAt: number | null;
   /** How the last Telegram message went. `error` is null when it worked. */
   lastTelegram: { at: number; error: string | null } | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, lastSeenAt: null, lastTelegram: null };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, summaryPages: [], lastSeenAt: null, lastTelegram: null };
 
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };
