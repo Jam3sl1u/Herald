@@ -1,28 +1,45 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { Bot, createClient } from '../src/bot.js';
 import { Store } from '../src/store.js';
-import { FakeDiscord, GUILD_ID } from './fake-discord.js';
+import { FakeDiscord, GUILD_ID, type Member } from './fake-discord.js';
 
 /**
  * Starts Herald against a fake Discord. `prepare` runs first, to create roles and channels.
  * The test fails if Herald logs an error, unless `expectErrors` is set.
  */
-export async function startHerald<T>(t: TestContext, prepare: (fake: FakeDiscord, store: Store) => T, { expectErrors = false } = {}) {
+export async function startHerald<T extends object>(t: TestContext, prepare: (fake: FakeDiscord, store: Store) => T, { expectErrors = false } = {}) {
   const errors: string[] = [];
   t.mock.method(console, 'error', (...parts: unknown[]) => { errors.push(parts.join(' ')); });
   t.mock.method(console, 'log', () => undefined);
   const fake = await FakeDiscord.start();
-  const store = new Store(':memory:');
-  const world = prepare(fake, store);
-  const bot = new Bot({ token: 'token', guildId: GUILD_ID, dbPath: ':memory:', telegram: null }, createClient(fake.options), store, () => fake.now());
+  const folder = mkdtempSync(join(tmpdir(), 'herald-test-'));
+  const dbPath = join(folder, 'herald.db');
+  const open = (store: Store) => new Bot({ token: 'token', guildId: GUILD_ID, dbPath, telegram: null }, createClient(fake.options), store, () => fake.now());
+  const store = new Store(dbPath);
+  const world = {
+    fake, store, errors, ...prepare(fake, store), bot: open(store),
+    /** Stops Herald and starts it again on the same database. Replaces `world.bot` and `world.store`. */
+    async restart(whileStopped = () => {}) {
+      await world.bot.stop();
+      whileStopped();
+      world.store = new Store(dbPath);
+      world.bot = open(world.store);
+      await world.bot.start();
+    },
+  };
+  fake.settle = () => world.bot.idle();
   t.after(async () => {
-    await bot.stop();
+    await world.bot.stop();
     await fake.stop();
+    rmSync(folder, { recursive: true });
     if (!expectErrors) assert.deepEqual(errors, [], 'Herald logged errors');
   });
-  await bot.start();
-  return { fake, store, bot, errors, ...world };
+  await world.bot.start();
+  return world;
 }
 
 /** The alert posts in a channel. */
@@ -51,4 +68,11 @@ export function watchedServer(t: TestContext, { trial = false, expectErrors = fa
     prepare(fake, store);
     return world;
   }, { expectErrors });
+}
+
+/** Posts a message and returns the alert it makes. */
+export async function flag({ fake, bot, staff }: { fake: FakeDiscord; bot: Bot; staff: string }, author: Member, channelId: string, text: string) {
+  const messageId = fake.post(author, channelId, text);
+  await settled(fake, bot);
+  return { messageId, post: alertsIn(fake, staff).at(-1) };
 }
