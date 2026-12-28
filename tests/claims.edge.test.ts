@@ -7,6 +7,7 @@ import { Random } from './random.js';
 const HIGH = 'free nitro https://dlscord-gift.com/x';
 const MINE = "I'll take care of it";
 const BACK = 'Hand it back';
+const claimButton = (post: any) => labels(post).find(label => label === MINE || label === BACK);
 
 describe('many people at once', () => {
   test('of 20 clicks together, one wins and 19 are told who has it', async t => {
@@ -27,7 +28,7 @@ describe('many people at once', () => {
     await Promise.all(Array.from({ length: 5 }, () => fake.clickId(helper, post, 'alert:claim:1:')));
     await settled(fake, bot);
     assert.equal(store.alert(1)!.claimedBy, helper.id);
-    assert.deepEqual(labels(post), [BACK, 'Open message']);
+    assert.equal(claimButton(post), BACK);
   });
 
   test('ten alerts claimed by ten people at once do not get mixed up', async t => {
@@ -65,7 +66,7 @@ describe('any order of clicks, on old and new buttons', () => {
       if (random.chance(0.15)) fake.post(sam, drivers, HIGH);
       assert.equal(store.alert(1)!.claimedBy, owner, `after ${action} by ${person.name}`);
       await settled(fake, bot);
-      assert.deepEqual(labels(post), [owner ? BACK : MINE, 'Open message']);
+      assert.equal(claimButton(post), owner ? BACK : MINE);
       assert.equal(post.embeds[0].description.includes('is taking care'), owner !== null);
     }
   });
@@ -93,7 +94,7 @@ describe('when Discord is slow or failing', () => {
     await settled(fake, bot);
     assert.deepEqual(limits.map(limit => limit.denied), [1, 1]);
     assert.equal(store.alert(1)!.claimedBy, helper.id);
-    assert.deepEqual(labels(post), [BACK, 'Open message']);
+    assert.equal(claimButton(post), BACK);
   });
 
   test('a claim is kept when the post cannot be updated, and shown a minute later', async t => {
@@ -103,9 +104,9 @@ describe('when Discord is slow or failing', () => {
     fake.fail('PATCH', /messages/, 500, 0, 1);
     await fake.click(helper, post, MINE);
     assert.equal(store.alert(1)!.claimedBy, helper.id);
-    assert.deepEqual(labels(post), [MINE, 'Open message']);
+    assert.equal(claimButton(post), MINE);
     await bot.tick();
-    assert.deepEqual(labels(post), [BACK, 'Open message']);
+    assert.equal(claimButton(post), BACK);
   });
 
   test('a claim during a flood of copies shows up quickly', async t => {

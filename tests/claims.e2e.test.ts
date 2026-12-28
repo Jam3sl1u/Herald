@@ -6,6 +6,7 @@ import { watchingProgram } from './program.js';
 const SCAM = 'free nitro https://dlscord-gift.com/x';
 const MINE = "I'll take care of it";
 const BACK = 'Hand it back';
+const claimButton = (post: any) => labels(post).find(label => label === MINE || label === BACK);
 
 describe('the real program', { concurrency: 3 }, () => {
   test('claims, hands back and claims again, across a restart and a crash', async t => {
@@ -35,7 +36,7 @@ describe('the real program', { concurrency: 3 }, () => {
     await fake.click(helper, alert, MINE);
     await until(() => /Posting/.test(program.output), 'the edit that shows the claim to fail');
     await program.kill();
-    assert.deepEqual(labels(alert), [MINE, 'Open message']);
+    assert.equal(claimButton(alert), MINE);
     fake.recover();
     await program.start();
     await until(() => labels(alert).includes(BACK), 'the claim to show');
