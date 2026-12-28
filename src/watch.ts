@@ -1,10 +1,24 @@
-import { ChannelType, type Message } from 'discord.js';
+import { ChannelType, type GuildMember, type Message } from 'discord.js';
 import type { Alerts } from './alerts.js';
 import { fingerprint } from './clean.js';
 import { log } from './log.js';
 import { REPEAT_WINDOW_MS, RepeatTracker } from './repeats.js';
 import { isHigher, score } from './score.js';
-import type { Store } from './store.js';
+import type { Alert, Store } from './store.js';
+
+/** A message's text and files, including anything it forwards. */
+function read(message: Message) {
+  const sources = [message, ...message.messageSnapshots.values()];
+  const text = sources.map(source => source.content).filter(Boolean).join('\n');
+  const files = sources.flatMap(source => [...source.attachments.values()]);
+  return {
+    text, files: files.map(file => file.name),
+    /** What staff see. */
+    shown: [text, ...files.map(file => `[file: ${file.name}]`)].filter(Boolean).join('\n'),
+    print: fingerprint(text, files.map(file => `${file.name}:${file.size}`)),
+  };
+}
+type Content = ReturnType<typeof read>;
 
 /** Checks messages in watched channels, one at a time, and turns risky ones into alerts. */
 export class Watcher {
@@ -16,8 +30,25 @@ export class Watcher {
   idle() { return this.queue; }
 
   /** Puts a message in line. One at a time, so two copies arriving together can't make two alerts. */
-  add(message: Message, edited = false) {
-    this.queue = this.queue.then(() => this.check(message, edited)).catch(error => log.error('Checking a message', error));
+  add(message: Message, edited = false) { this.enqueue(() => this.check(message, edited)); }
+
+  /** Notes messages that were deleted. In the same line, so a deletion can't overtake its message. */
+  removed(messageIds: string[]) {
+    this.enqueue(() => {
+      const changed = new Set(messageIds.map(id => this.store.markRemoved(id, this.now())));
+      for (const id of changed) if (id !== null) void this.alerts.sync(id);
+    });
+  }
+
+  /** Records a message that staff picked themselves. Returns null if it already has an alert. */
+  flagByHand(message: Message, member: GuildMember | null, by: string): Alert | null {
+    const content = read(message);
+    const { copy, result } = this.judge(message, member, content);
+    return this.save(message, member, content, { ...result, level: 'medium' }, [copy], by);
+  }
+
+  private enqueue(task: () => void) {
+    this.queue = this.queue.then(task).catch(error => log.error('Checking a message', error));
   }
 
   private watches(message: Message) {
@@ -33,46 +64,50 @@ export class Watcher {
     // Discord also sends updates when a link preview loads or a message is pinned.
     if (edited && !message.editedTimestamp) return;
     if (!this.watches(message)) return;
-    const sources = [message, ...message.messageSnapshots.values()];
-    const text = sources.map(source => source.content).filter(Boolean).join('\n');
-    const files = sources.flatMap(source => [...source.attachments.values()]);
-    if (!text && !files.length) return;
-
-    const shown = [text, ...files.map(file => `[file: ${file.name}]`)].filter(Boolean).join('\n');
-    const { author, member } = message;
-    const at = message.createdTimestamp;
-    const print = fingerprint(text, files.map(file => `${file.name}:${file.size}`));
+    const content = read(message);
+    if (!content.shown) return;
     const own = this.store.alertForMessage(message.id);
-    if (own?.fingerprint === print) return;
-    const { copies, channels, copiesInChannel } = this.repeats.record(author.id, print, { messageId: message.id, channelId: message.channelId, at });
-    const result = score({
-      text, at, channels, copiesInChannel,
-      attachments: files.map(file => file.name),
-      joinedAt: member?.joinedTimestamp ?? null,
-      accountCreatedAt: author.createdTimestamp,
-      pings: message.mentions.users.size + message.mentions.roles.size,
-      pingsEveryone: /@(?:everyone|here)\b/.test(text),
-      trusted: this.store.get('trustedRoles').some(id => member?.roles.cache.has(id)),
-    }, this.store.rules());
+    if (own?.fingerprint === content.print) return;
+    const { copies, result } = this.judge(message, message.member, content);
+
     if (own) {
       const worse = isHigher(result.level, own.level);
-      this.store.markEdited(own.id, worse ? shown : undefined);
+      this.store.markEdited(own.id, worse ? content.shown : undefined);
       if (worse && result.level !== 'none') this.store.raise(own.id, { ...result, level: result.level }, this.now());
       return void this.alerts.sync(own.id);
     }
-
-    const earlier = this.store.recentAlert(author.id, print, at - REPEAT_WINDOW_MS);
+    const earlier = this.store.recentAlert(message.author.id, content.print, message.createdTimestamp - REPEAT_WINDOW_MS);
     if (earlier) {
       this.store.addCopies(earlier.id, copies);
       if (result.level !== 'none') this.store.raise(earlier.id, { ...result, level: result.level }, this.now());
       return void this.alerts.sync(earlier.id);
     }
     if (result.level === 'none') return;
-
-    const alert = this.store.createAlert({
-      authorId: author.id, authorName: author.username, fingerprint: print, joinedAt: member?.joinedTimestamp ?? null, createdAt: this.now(),
-      content: shown, level: result.level, score: result.score, reasons: result.reasons,
-    }, copies);
+    const alert = this.save(message, message.member, content, { ...result, level: result.level }, copies);
     if (alert) void this.alerts.sync(alert.id);
+  }
+
+  /** Scores a message, counting the other copies its author posted in the last 10 minutes. */
+  private judge(message: Message, member: GuildMember | null, { text, files, print }: Content) {
+    const { author, createdTimestamp: at } = message;
+    const copy = { messageId: message.id, channelId: message.channelId, at };
+    const { copies, channels, copiesInChannel } = this.repeats.record(author.id, print, copy);
+    const result = score({
+      text, at, channels, copiesInChannel,
+      attachments: files,
+      joinedAt: member?.joinedTimestamp ?? null,
+      accountCreatedAt: author.createdTimestamp,
+      pings: message.mentions.users.size + message.mentions.roles.size,
+      pingsEveryone: /@(?:everyone|here)\b/.test(text),
+      trusted: this.store.get('trustedRoles').some(id => member?.roles.cache.has(id)),
+    }, this.store.rules());
+    return { copy, copies, result };
+  }
+
+  private save({ author }: Message, member: GuildMember | null, content: Content, result: Pick<Alert, 'level' | 'score' | 'reasons'>, copies: Parameters<Store['createAlert']>[1], flaggedBy?: string) {
+    return this.store.createAlert({
+      authorId: author.id, authorName: author.username, joinedAt: member?.joinedTimestamp ?? null, createdAt: this.now(),
+      content: content.shown, fingerprint: content.print, flaggedBy, level: result.level, score: result.score, reasons: result.reasons,
+    }, copies);
   }
 }

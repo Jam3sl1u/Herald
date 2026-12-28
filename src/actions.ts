@@ -1,30 +1,34 @@
-import { MessageFlags, Routes, type ButtonInteraction, type Client, type GuildMember } from 'discord.js';
+import { MessageFlags, Routes, type ButtonInteraction, type Client, type GuildMember, type MessageContextMenuCommandInteraction } from 'discord.js';
 import { button, buttonRow, isGone, type Alerts } from './alerts.js';
 import { log } from './log.js';
 import type { Alert, Store } from './store.js';
 import { plural } from './text.js';
 import { sendWarning, warningText } from './warning.js';
+import type { Watcher } from './watch.js';
 
 type Click = ButtonInteraction<'cached'>;
+type MenuClick = MessageContextMenuCommandInteraction<'cached'>;
+const NOT_ALLOWED = 'Only staff, media or the admin list can do that.';
 
-/** Handles the buttons on alerts. Access is checked on every click, against the current settings. */
+/** Handles the buttons on alerts, and the right-click action. Access is checked on every click, against the current settings. */
 export class Actions {
-  constructor(private readonly client: Client, private readonly store: Store, private readonly alerts: Alerts, private readonly now: () => number) {}
+  constructor(private readonly client: Client, private readonly store: Store, private readonly alerts: Alerts, private readonly watcher: Watcher, private readonly now: () => number) {}
 
   async button(click: Click) {
     const [area, action, id, about] = click.customId.split(':');
     if (area !== 'alert') return;
     // Discord allows 3 seconds to answer, so answer first.
     await click.deferUpdate();
-    if (!this.mayHandle(click.member)) return this.tell(click, 'Only staff, media or the admin list can handle alerts.');
+    if (!this.mayHandle(click.member)) return this.tell(click, NOT_ALLOWED);
+    if (action === 'cancel') return this.close(click, 'Canceled. Nothing was changed.');
+    if (action === 'confirm-message') return this.flagAndDelete(click, id, about);
     const alert = this.store.alert(Number(id));
     if (!alert) return this.tell(click, 'This alert has expired.');
     switch (action) {
       case 'claim': return this.claim(click, alert);
       case 'back': return this.handBack(click, alert);
       case 'delete': return this.askToDelete(click, alert);
-      case 'confirm': return this.deleteAndWarn(click, alert);
-      case 'cancel': return this.close(click, 'Canceled. Nothing was deleted.');
+      case 'confirm': return this.deleteAndWarn(click, alert, about === 'warn-only');
       case 'take-over':
       case 'release': return this.settleClaim(click, alert, action, about);
     }
@@ -36,8 +40,10 @@ export class Actions {
   }
 
   /** A reply only the person who clicked can see. */
-  private async tell(click: Click, content: string, ...buttons: ReturnType<typeof button>[]) {
-    await click.followUp({ content, components: buttons.length ? [buttonRow(...buttons)] : [], flags: MessageFlags.Ephemeral });
+  private async tell(click: Click | MenuClick, content: string, ...buttons: ReturnType<typeof button>[]) {
+    const answer = { content, components: buttons.length ? [buttonRow(...buttons)] : [] };
+    if (click.isButton()) await click.followUp({ ...answer, flags: MessageFlags.Ephemeral });
+    else await click.editReply(answer);
   }
 
   /** Why a click didn't work, based on how the alert looks now. */
@@ -85,20 +91,54 @@ export class Actions {
     return alert.status === 'open' || (alert.status === 'claimed' && (alert.claimedBy === userId || this.isAdmin(userId)));
   }
 
-  private async askToDelete(click: Click, alert: Alert) {
+  private async askToDelete(click: Click | MenuClick, alert: Alert) {
     if (!this.mayDelete(alert, click.user.id)) {
       await this.tell(click, this.whyNot(alert.id, click.user.id));
       return this.alerts.sync(alert.id);
     }
-    const copies = this.store.copies(alert.id);
-    await this.tell(click, `Delete ${copies.length === 1 ? 'this message' : plural(copies.length, 'copy', 'copies')} and warn <@${alert.authorId}>?`,
-      button('Danger', 'Yes, delete and warn', 'confirm', alert.id), button('Secondary', 'Cancel', 'cancel', alert.id));
+    const left = this.store.copies(alert.id).filter(copy => !copy.removedAt).length;
+    const team = await this.teamNote(click, alert.authorId);
+    const cancel = button('Secondary', 'Cancel', 'cancel', alert.id);
+    if (!left) return this.tell(click, `Send <@${alert.authorId}> a warning? The message is already gone.${team}`, button('Danger', 'Yes, send it', 'confirm', alert.id, 'warn-only'), cancel);
+    await this.tell(click, `Delete ${left === 1 ? 'this message' : plural(left, 'copy', 'copies')} and warn <@${alert.authorId}>?${team}`, button('Danger', 'Yes, delete and warn', 'confirm', alert.id), cancel);
   }
 
-  private async deleteAndWarn(click: Click, alert: Alert) {
+  /** An extra line for the question when the author is staff, media or an admin. */
+  private async teamNote(click: Click | MenuClick, authorId: string) {
+    const author = await click.guild.members.fetch(authorId).catch(() => null);
+    return author && this.mayHandle(author) ? ' **They are part of the team**, so please double-check.' : '';
+  }
+
+  /** Right-click > Apps > Delete and warn. */
+  async menu(click: MenuClick) {
+    await click.deferReply({ flags: MessageFlags.Ephemeral });
+    const message = click.targetMessage;
+    if (!this.mayHandle(click.member)) return this.tell(click, NOT_ALLOWED);
+    if (message.author.bot || message.webhookId || message.system) return this.tell(click, 'That was posted by a bot or by Discord, so there is nobody to warn.');
+    const alert = this.store.alertForMessage(message.id);
+    if (alert) return this.askToDelete(click, alert);
+    // Nothing is saved until they confirm, so the button carries the message's address.
+    await this.tell(click, `Delete this message and warn <@${message.author.id}>?${await this.teamNote(click, message.author.id)}`,
+      button('Danger', 'Yes, delete and warn', 'confirm-message', message.channelId, message.id), button('Secondary', 'Cancel', 'cancel', 0));
+  }
+
+  /** Records a message that staff picked by hand, then deletes it like any other alert. */
+  private async flagAndDelete(click: Click, channelId: string, messageId: string) {
+    const channel = await this.client.channels.fetch(channelId);
+    if (!channel?.isTextBased()) return this.close(click, 'Herald can\'t open that channel.');
+    const message = await channel.messages.fetch(messageId).catch(error => { if (isGone(error)) return null; throw error; });
+    if (!message) return this.close(click, 'That message is already gone. Nobody was warned.');
+    const author = await click.guild.members.fetch(message.author.id).catch(() => null);
+    const alert = this.store.alertForMessage(messageId) ?? this.watcher.flagByHand(message, author, click.user.id);
+    if (alert) await this.deleteAndWarn(click, alert, false);
+  }
+
+  private async deleteAndWarn(click: Click, alert: Alert, warnOnly: boolean) {
+    // They agreed to a warning, not to deleting something new.
+    if (warnOnly && this.store.copies(alert.id).some(copy => !copy.removedAt)) return this.close(click, 'They posted it again, so nothing was sent. Please check the alert.');
     // Nothing may wait between this check and marking the alert, so only one person can get through.
     if (!this.mayDelete(alert, click.user.id) || !this.store.markDeleted(alert.id, click.user.id, this.now())) return this.close(click, this.whyNot(alert.id, click.user.id));
-    await this.close(click, 'Deleting…');
+    await this.close(click, 'Working on it…');
     for (const copy of this.store.copies(alert.id).filter(copy => !copy.removedAt)) {
       try {
         await this.client.rest.delete(Routes.channelMessage(copy.channelId, copy.messageId));

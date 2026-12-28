@@ -42,7 +42,7 @@ test('canceling changes nothing', async t => {
   const { fake, store, sam, helper, post, left } = await flagged(t);
   const ask = await fake.click(helper, post, DELETE);
   const result = await fake.click(helper, ask.followUps[0], 'Cancel');
-  assert.match(result.text, /nothing was deleted/i);
+  assert.match(result.text, /nothing was changed/i);
   assert.deepEqual([left().length, sam.dms.length, store.alert(1)!.status], [3, 0, 'open']);
   assert.ok(labels(post).includes(DELETE));
 });

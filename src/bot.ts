@@ -32,7 +32,7 @@ export class Bot {
   constructor(readonly config: Config, readonly client: Client, readonly store: Store, now = Date.now) {
     this.alerts = new Alerts(client, store, config.guildId);
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
-    this.actions = new Actions(client, store, this.alerts, now);
+    this.actions = new Actions(client, store, this.alerts, this.watcher, now);
     this.jobs = new Jobs({ 'posting alerts': () => this.alerts.retry() });
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
@@ -42,7 +42,13 @@ export class Bot {
       const work = this.interact(interaction).finally(() => this.handling.delete(work));
       this.handling.add(work);
     });
-    client.on(Events.ChannelDelete, channel => { store.unwatch([channel.id]); });
+    client.on(Events.MessageDelete, message => this.watcher.removed([message.id]));
+    client.on(Events.MessageBulkDelete, messages => this.watcher.removed([...messages.keys()]));
+    client.on(Events.ThreadDelete, thread => this.watcher.removed(store.messagesIn(thread.id)));
+    client.on(Events.ChannelDelete, channel => {
+      store.unwatch([channel.id]);
+      this.watcher.removed(store.messagesIn(channel.id));
+    });
   }
 
   /** Resolves once Herald is connected, has found its server and has registered its commands. */
@@ -83,6 +89,7 @@ export class Bot {
     if (interaction.guildId !== this.config.guildId || !interaction.inCachedGuild()) return;
     try {
       if (interaction.isChatInputCommand()) await this.commands.command(interaction);
+      else if (interaction.isMessageContextMenuCommand()) await this.actions.menu(interaction);
       else if (interaction.isButton()) await this.actions.button(interaction);
       else if (interaction.isAnySelectMenu()) await this.commands.menu(interaction);
     } catch (error) {
