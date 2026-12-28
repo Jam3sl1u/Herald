@@ -175,7 +175,7 @@ export class Store {
 
   get<K extends keyof Settings>(key: K): Settings[K] {
     const value = this.db.prepare('SELECT value FROM settings WHERE key = ?').pluck().get(key) as string | undefined;
-    return value === undefined ? DEFAULT_SETTINGS[key] : JSON.parse(value);
+    return value === undefined ? structuredClone(DEFAULT_SETTINGS[key]) : JSON.parse(value);
   }
   set<K extends keyof Settings>(key: K, value: Settings[K]) {
     this.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
