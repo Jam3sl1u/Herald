@@ -48,13 +48,12 @@ describe('changes while a post is being written', () => {
     fake.post(sam, rides, HIGH);
     await settled(fake, bot);
     const path = new RegExp(`/channels/${staff}/messages`);
-    // The first edit has to wait. Meanwhile another copy arrives, and the edit for that one fails.
+    // The first edit has to wait. Meanwhile another copy arrives, and the edit that shows it fails.
     const limit = fake.limit('PATCH', path, 0, 0.3);
+    fake.fail('PATCH', path, 500, 0, 1, { body: /Posted 3 times/ });
     fake.post(sam, drivers, HIGH);
     await until(() => limit.denied, 'the edit to be held up');
     fake.post(sam, drivers, HIGH);
-    await until(() => fake.sent('PATCH', path).length, 'the first edit');
-    fake.fail('PATCH', path, 500, 0, 1);
     await settled(fake, bot);
     fake.recover();
     await bot.tick();
