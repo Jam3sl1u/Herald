@@ -6,7 +6,10 @@ import { loadConfig } from '../src/config.js';
 const { now } = Date;
 let ahead = 0;
 Date.now = () => now() + ahead;
-process.on('message', (message: { ahead: number }) => { ahead = message.ahead; });
+process.on('message', (message: { ahead: number }) => {
+  ahead = message.ahead;
+  process.send!(ahead);
+});
 process.channel?.unref();
 
 const minute = Number(process.env.TEST_MINUTE_MS ?? 60_000);
