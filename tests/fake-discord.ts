@@ -83,6 +83,14 @@ export class FakeDiscord {
     this.socket?.send(JSON.stringify({ op: 0, t: event, s: ++this.sequence, d: data }));
   }
 
+  /** Waits until Herald has received everything sent so far. */
+  delivered() {
+    return new Promise<void>(resolve => {
+      this.socket!.once('pong', () => resolve());
+      this.socket!.ping();
+    });
+  }
+
   private connect(socket: WebSocket) {
     this.socket = socket;
     const send = (op: number, d: unknown) => socket.send(JSON.stringify({ op, d }));
@@ -197,6 +205,27 @@ export class FakeDiscord {
     this.messages.get(channelId)!.set(message.id, message);
     if (!options.silent) this.dispatch('MESSAGE_CREATE', this.live(message));
     return message.id;
+  }
+
+  private find(messageId: string) {
+    for (const channel of this.messages.values()) if (channel.has(messageId)) return channel.get(messageId);
+    throw new Error('No such message');
+  }
+  edit(messageId: string, content: string) {
+    const message = Object.assign(this.find(messageId), { content, edited_timestamp: new Date(this.now()).toISOString() });
+    this.dispatch('MESSAGE_UPDATE', this.live(message));
+  }
+  /** Deletes messages, as another person or bot would. */
+  remove(...messageIds: string[]) {
+    const channelId = this.find(messageIds[0]).channel_id;
+    for (const id of messageIds) this.messages.get(channelId)!.delete(id);
+    if (messageIds.length === 1) this.dispatch('MESSAGE_DELETE', { id: messageIds[0], channel_id: channelId, guild_id: GUILD_ID });
+    else this.dispatch('MESSAGE_DELETE_BULK', { ids: messageIds, channel_id: channelId, guild_id: GUILD_ID });
+  }
+  /** Discord also sends an update when a link's preview loads. */
+  preview(messageId: string) {
+    const message = Object.assign(this.find(messageId), { embeds: [{ type: 'link', url: 'https://example.com', title: 'Preview' }] });
+    this.dispatch('MESSAGE_UPDATE', this.live(message));
   }
 
   // Commands, buttons and menus
