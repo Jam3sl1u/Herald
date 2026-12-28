@@ -15,6 +15,12 @@ fails() { ! "$@"; }
 pid() { systemctl show --property=MainPID --value "${1:-herald}"; }
 ready_count() { journalctl -u herald -o cat | grep -c "Herald is ready" || true; }
 wait_ready() { for _ in {1..40}; do [[ $(ready_count) -gt $1 ]] && return 0; sleep 1; done; return 1; }
+# Runs a command that must fail and say this.
+refuses() {
+  local why=$1
+  shift
+  if "$@" >"$work/output" 2>&1 || ! grep -q "$why" "$work/output"; then cat "$work/output" >&2; return 1; fi
+}
 release() { git -C "$work/dev" commit --quiet --all --message "$1" && git -C "$work/dev" push --quiet origin HEAD:main; }
 
 step "A stand-in for Chariot, which must never be touched"
@@ -30,6 +36,16 @@ git init --quiet --bare --initial-branch=main "$work/origin.git"
 git push --quiet "$work/origin.git" HEAD:refs/heads/main
 git clone --quiet "$work/origin.git" "$work/dev"
 git clone --quiet "$work/origin.git" /opt/herald
+
+step "Installs that can't work"
+git clone --quiet "$work/origin.git" "$work/elsewhere"
+check "in the wrong folder" refuses "must be in /opt/herald" "$work/elsewhere/deploy/install.sh"
+check "without sudo" refuses "with sudo" setpriv --reuid=65534 --regid=65534 --clear-groups /opt/herald/deploy/install.sh
+mkdir -p /root/nvm
+cp "$(readlink -f "$(command -v node)")" /root/nvm/node
+check "with Node in a home folder" refuses "home folder" env PATH="/root/nvm:$PATH" /opt/herald/deploy/install.sh
+rm -r /root/nvm
+check "change nothing" same "$(ls -d /etc/herald.env /etc/systemd/system/herald.service /opt/herald/node_modules 2>/dev/null)" ""
 
 step "First install"
 /opt/herald/deploy/install.sh
@@ -73,6 +89,26 @@ release "A good update"
 check "installed the new version" same "$(git -C /opt/herald log -1 --format=%s)" "A good update"
 check "restarted" different "$(pid)" "$before"
 check "is running" systemctl is-active --quiet herald
+
+step "Updates that can't start"
+before=$(pid)
+flock /run/herald-update.lock sleep 30 &
+other=$!
+sleep 1
+check "while another one runs" refuses "already running" /opt/herald/deploy/update.sh
+pkill -P "$other" sleep
+wait "$other" || true
+git -C /opt/herald remote set-url origin /nowhere
+check "without a connection" refuses "Couldn't download" /opt/herald/deploy/update.sh
+git -C /opt/herald remote set-url origin "$work/origin.git"
+good=$(git -C "$work/dev" rev-parse HEAD)
+git -C "$work/dev" commit --quiet --amend --message "Rewritten"
+git -C "$work/dev" push --quiet --force origin HEAD:main
+check "after the history was rewritten" refuses "Couldn't download" /opt/herald/deploy/update.sh
+git -C "$work/dev" reset --quiet --hard "$good"
+git -C "$work/dev" push --quiet --force origin HEAD:main
+check "leave nothing behind" same "$(ls -d /opt/herald*)" /opt/herald
+check "didn't touch the running copy" same "$(pid) $(git -C /opt/herald log -1 --format=%s)" "$before A good update"
 
 step "An update that fails the type check"
 before=$(pid)
