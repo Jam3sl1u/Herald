@@ -211,7 +211,7 @@ A throwaway version of these rules gave these results across 44 sample messages.
 
 ### Stack
 
-TypeScript on Node 22.12+, matching Chariot, with `discord.js` 14, `better-sqlite3`, and `luxon`. Run with `tsx` and test with Node's built-in runner. Telegram needs only `fetch`.
+TypeScript on Node 22.14+ (the oldest version `better-sqlite3` 13 runs on) with `discord.js` 14, `better-sqlite3`, and `luxon`. Run with `tsx` and test with Node's built-in runner. Telegram needs only `fetch`.
 
 ### Files
 
