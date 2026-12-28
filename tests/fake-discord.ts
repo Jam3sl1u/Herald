@@ -14,10 +14,11 @@ const DAY = 86_400_000;
 const EPOCH = 1420070400000n;
 
 export type Request = { method: string; path: string; body: any };
+export type PostOptions = { at?: number; images?: string[]; mentions?: Member[]; webhook?: boolean; forward?: string; type?: number; silent?: boolean };
 export type Member = { id: string; name: string; bot: boolean; roles: string[]; manageServer: boolean; joinedAt: number; left: boolean; dmsOff: boolean; dms: any[] };
 /** Something with buttons: a message, or Herald's private reply. */
 export type Shown = Interaction | any;
-type Failure = { method: string; path: RegExp; status: number; code: number; times: number };
+type Failure = { method: string; path: RegExp; status: number; code: number; times: number; afterwards: boolean };
 
 /** Waits for something asynchronous to become true, and fails loudly if it never does. */
 export async function until<T>(check: () => T | Promise<T>, what = 'condition', ms = 3_000): Promise<NonNullable<T>> {
@@ -40,6 +41,7 @@ export class FakeDiscord {
   private readonly channels = new Map<string, any>();
   private readonly threads = new Map<string, any>();
   private readonly members = new Map<string, Member>();
+  private readonly messages = new Map<string, Map<string, any>>();
   private readonly interactions = new Map<string, Interaction>();
   private readonly failures: Failure[] = [];
   private sequence = 0;
@@ -70,9 +72,9 @@ export class FakeDiscord {
 
   id(at = Date.now()) { return String(((BigInt(Math.floor(at)) - EPOCH) << 22n) + (this.counter++ & 0x3fffffn)); }
 
-  /** Makes matching requests fail, as Discord would. */
-  fail(method: string, path: RegExp, status: number, code: number, times = Infinity) {
-    this.failures.push({ method, path, status, code, times });
+  /** Makes matching requests fail, as Discord would. With `afterwards`, the request works but its answer is lost. */
+  fail(method: string, path: RegExp, status: number, code: number, times = Infinity, { afterwards = false } = {}) {
+    this.failures.push({ method, path, status, code, times, afterwards });
   }
   recover() { this.failures.length = 0; }
   sent(method: string, path: RegExp) { return this.requests.filter(r => r.method === method && path.test(r.path)); }
@@ -166,6 +168,35 @@ export class FakeDiscord {
       members: [{ user: this.user(BOT_ID, 'Herald', true), roles: [BOT_ROLE_ID], joined_at: '2020-01-01T00:00:00.000Z', deaf: false, mute: false, flags: 0 }],
       preferred_locale: 'en-US', premium_tier: 0, verification_level: 0, default_message_notifications: 0, explicit_content_filter: 0, mfa_level: 0, nsfw_level: 0, afk_timeout: 300, system_channel_flags: 0,
     };
+  }
+
+  // Messages
+
+  /** Everything still visible in a channel, oldest first. */
+  messagesIn(channelId: string): any[] { return [...(this.messages.get(channelId)?.values() ?? [])]; }
+
+  private build(member: Member, channelId: string, content: string, options: PostOptions) {
+    const at = options.at ?? this.now();
+    const attachments = (options.images ?? []).map(name => ({ id: this.id(), filename: name, size: 1000, url: `https://cdn.discordapp.com/${name}`, proxy_url: 'https://media.discordapp.net/x' }));
+    return {
+      ...this.blankMessage(channelId, at), author: this.user(member.id, member.name, member.bot), content, attachments, type: options.type ?? 0,
+      mentions: (options.mentions ?? []).map(m => this.user(m.id, m.name)), mention_everyone: false,
+      ...(options.webhook ? { webhook_id: this.id() } : {}),
+      ...(options.forward !== undefined ? { message_reference: { type: 1, channel_id: '1', message_id: '1' }, message_snapshots: [{ message: { type: 0, content: options.forward, embeds: [], attachments: [], timestamp: new Date(at).toISOString(), edited_timestamp: null, flags: 0, mentions: [], mention_roles: [], components: [] } }] } : {}),
+    };
+  }
+  /** What the gateway adds to a message. Webhooks and people who left have no member. */
+  private live(message: any) {
+    const member = this.members.get(message.author.id);
+    return { ...message, guild_id: GUILD_ID, ...(member && !member.left && !message.webhook_id ? { member: this.memberData(member) } : {}) };
+  }
+  /** Posts a message as a member. `silent` stores it without telling Herald, as when Herald is offline. */
+  post(member: Member, channelId: string, content: string, options: PostOptions = {}): string {
+    const message = this.build(member, channelId, content, options);
+    if (!this.messages.has(channelId)) this.messages.set(channelId, new Map());
+    this.messages.get(channelId)!.set(message.id, message);
+    if (!options.silent) this.dispatch('MESSAGE_CREATE', this.live(message));
+    return message.id;
   }
 
   // Commands, buttons and menus
@@ -269,7 +300,11 @@ export class FakeDiscord {
       res.end(data === undefined ? undefined : JSON.stringify(data));
     };
     const failure = this.failures.find(f => f.times > 0 && f.method === method && f.path.test(path));
-    if (failure) { failure.times--; return reply(failure.status, { message: 'Injected failure', code: failure.code }); }
+    if (failure) {
+      failure.times--;
+      if (failure.afterwards) this.route(method, path, body, url.searchParams);
+      return reply(failure.status, { message: 'Injected failure', code: failure.code });
+    }
     const result = this.route(method, path, body, url.searchParams);
     if (result === undefined) return reply(404, { message: `Not faked: ${method} ${path}`, code: 0 });
     if (result instanceof ApiError) return reply(result.status, { message: result.message, code: result.code });
@@ -290,6 +325,25 @@ export class FakeDiscord {
     if ((m = match('GET', /^\/guilds\/\d+\/members\/(\d+)$/))) {
       const member = this.members.get(m[1]);
       return member && !member.left ? this.memberWithUser(member) : new ApiError(404, 10007);
+    }
+    if ((m = match('POST', /^\/channels\/(\d+)\/messages$/))) {
+      if (!this.channels.has(m[1]) && !this.threads.has(m[1])) return new ApiError(404, 10003);
+      const problem = this.invalid(body);
+      if (problem) return new ApiError(400, 50035, problem);
+      const repeated = body.enforce_nonce && this.messagesIn(m[1]).find(other => other.nonce === body.nonce);
+      if (repeated) return repeated;
+      const message = { ...this.blankMessage(m[1]), ...body };
+      if (!this.messages.has(m[1])) this.messages.set(m[1], new Map());
+      this.messages.get(m[1])!.set(message.id, message);
+      this.dispatch('MESSAGE_CREATE', { ...message, guild_id: GUILD_ID });
+      return message;
+    }
+    if ((m = match('PATCH', /^\/channels\/(\d+)\/messages\/(\d+)$/))) {
+      const message = this.messages.get(m[1])?.get(m[2]);
+      if (!message) return new ApiError(404, 10008);
+      const problem = this.invalid(body);
+      if (problem) return new ApiError(400, 50035, problem);
+      return Object.assign(message, body);
     }
     if ((m = match('POST', /^\/interactions\/\d+\/([^/]+)\/callback$/))) {
       const interaction = this.interactions.get(m[1])!;
