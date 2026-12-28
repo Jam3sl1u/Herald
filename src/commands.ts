@@ -1,9 +1,16 @@
 import {
-  ActionRowBuilder, ChannelSelectMenuBuilder, ChannelType, MessageFlags, PermissionFlagsBits, PermissionsBitField, RoleSelectMenuBuilder, SlashCommandBuilder, UserSelectMenuBuilder,
+  ActionRowBuilder, ChannelSelectMenuBuilder, ChannelType, MessageFlags, PermissionFlagsBits, PermissionsBitField, RoleSelectMenuBuilder, SlashCommandBuilder, UserSelectMenuBuilder, escapeMarkdown,
   type AnySelectMenuInteraction, type ChatInputCommandInteraction, type Guild, type GuildBasedChannel, type MessageActionRowComponentBuilder, type PermissionResolvable,
 } from 'discord.js';
-import type { Store } from './store.js';
+import { cleanText } from './clean.js';
+import { imitatesOfficialSite, siteFrom } from './links.js';
+import { DEFAULT_POINTS, RULE_LABELS, type PointRule } from './rules.js';
+import type { Level } from './score.js';
+import type { Store, TermKind } from './store.js';
 import { listOf, pages, plural } from './text.js';
+
+const TERM_LISTS: Record<TermKind, string> = { harmful: 'harmful words', safe_phrase: 'safe phrases', good_site: 'known-good sites' };
+const POINT_RULES = Object.keys(DEFAULT_POINTS) as PointRule[];
 
 export const COMMANDS = [
   new SlashCommandBuilder().setName('herald').setDescription('Manage Herald, the safety alert bot')
@@ -12,6 +19,21 @@ export const COMMANDS = [
     .addSubcommand(s => s.setName('channels').setDescription('Choose which channels Herald watches')
       .addStringOption(o => o.setName('action').setDescription('Start or stop watching').setRequired(true)
         .addChoices({ name: 'Add channels', value: 'add' }, { name: 'Remove channels', value: 'remove' })))
+    .addSubcommand(s => s.setName('words').setDescription('Manage harmful words, safe phrases and known-good sites')
+      .addStringOption(o => o.setName('action').setDescription('What to do').setRequired(true)
+        .addChoices({ name: 'Add', value: 'add' }, { name: 'Remove', value: 'remove' }, { name: 'List', value: 'list' }))
+      .addStringOption(o => o.setName('list').setDescription('Which list').setRequired(true)
+        .addChoices(...Object.entries(TERM_LISTS).map(([value, name]) => ({ name, value }))))
+      .addStringOption(o => o.setName('entry').setDescription('The word, phrase or site').setMaxLength(100))
+      .addStringOption(o => o.setName('level').setDescription('For harmful words: how serious (medium if left out)')
+        .addChoices({ name: 'Low', value: 'low' }, { name: 'Medium', value: 'medium' }, { name: 'High', value: 'high' })))
+    .addSubcommand(s => s.setName('points').setDescription('See or change how much each rule counts')
+      .addStringOption(o => o.setName('rule').setDescription('Leave out to see them all')
+        .addChoices(...POINT_RULES.map(value => ({ name: RULE_LABELS[value], value }))))
+      .addIntegerOption(o => o.setName('points').setDescription('New points, 0 to turn the rule off').setMinValue(0).setMaxValue(100))
+      .addBooleanOption(o => o.setName('reset').setDescription('Go back to the default')))
+    .addSubcommand(s => s.setName('trial').setDescription('See or change trial mode, which posts alerts without pinging anyone')
+      .addStringOption(o => o.setName('mode').setDescription('Leave out to see the current mode').addChoices({ name: 'On', value: 'on' }, { name: 'Off', value: 'off' })))
     .addSubcommand(s => s.setName('status').setDescription('Show what is set up and what needs fixing')),
 ].map(command => command.toJSON());
 
@@ -40,6 +62,9 @@ export class Commands {
     switch (interaction.options.getSubcommand()) {
       case 'setup': return interaction.reply({ ...this.setupPanel(interaction.guild), flags: MessageFlags.Ephemeral });
       case 'channels': return interaction.reply({ ...this.channelPanel(interaction.options.getString('action', true) as 'add' | 'remove'), flags: MessageFlags.Ephemeral });
+      case 'words': return this.reply(interaction, this.words(interaction));
+      case 'points': return this.reply(interaction, this.points(interaction));
+      case 'trial': return this.reply(interaction, this.trial(interaction));
       case 'status':
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         return this.reply(interaction, await this.status(interaction.guild));
@@ -122,6 +147,70 @@ export class Commands {
     const staffChannel = this.store.get('staffChannelId');
     const added = this.store.watch(picked.filter(id => id !== staffChannel));
     return this.channelPanel(action, `Added ${plural(added, 'channel')}.${staffChannel && picked.includes(staffChannel) ? ' The staff channel can\'t be watched.' : ''}`);
+  }
+
+  // Detection
+
+  /** Cleans an entry the same way as messages, or says why it can't be used. */
+  private entry(list: TermKind, typed: string): { value: string } | { problem: string } {
+    if (list === 'good_site') {
+      const site = siteFrom(typed.toLowerCase());
+      if (!site) return { problem: 'That doesn\'t look like a site. Try something like `example.com`.' };
+      return imitatesOfficialSite(site) ? { problem: 'That site imitates Discord or Steam, so it can\'t be marked as good.' } : { value: site };
+    }
+    const value = cleanText(typed).text;
+    const usable = /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) && !/^[\p{L}\p{N}]$/u.test(value);
+    return usable ? { value } : { problem: 'Use at least 2 letters or numbers, or an emoji.' };
+  }
+
+  private words(interaction: ChatInputCommandInteraction): string[] {
+    const action = interaction.options.getString('action', true);
+    const list = interaction.options.getString('list', true) as TermKind;
+    const name = TERM_LISTS[list];
+    if (action === 'list') {
+      const terms = this.store.terms(list);
+      if (!terms.length) return [`The list of ${name} is empty.${list === 'harmful' ? '' : ' Herald\'s built-in ones still apply.'}`];
+      return [`**${plural(terms.length, 'entry', 'entries')} in ${name}**`, ...terms.map(term => `- ${escapeMarkdown(term.value)}${term.level ? ` (${term.level})` : ''}`)];
+    }
+    const typed = interaction.options.getString('entry');
+    if (!typed) return [`Type the entry you want to ${action}.`];
+    const entry = this.entry(list, typed);
+    if ('problem' in entry) return [entry.problem];
+    const shown = `**${escapeMarkdown(entry.value)}**`;
+    if (action === 'remove') return [this.store.removeTerm(list, entry.value) ? `Removed ${shown} from ${name}.` : `${shown} isn't on the list of ${name}.`];
+    const level = list === 'harmful' ? (interaction.options.getString('level') ?? 'medium') as Level : null;
+    const suffix = level ? ` at ${level}` : '';
+    switch (this.store.addTerm(list, entry.value, level)) {
+      case 'added': return [`Added ${shown} to ${name}${suffix}. It applies to the next message.`];
+      case 'updated': return [`Changed ${shown} to ${level}.`];
+      case 'exists': return [`${shown} is already in ${name}${suffix}.`];
+    }
+  }
+
+  private points(interaction: ChatInputCommandInteraction): string[] {
+    const rule = interaction.options.getString('rule') as PointRule | null;
+    const points = interaction.options.getInteger('points');
+    const reset = interaction.options.getBoolean('reset') ?? false;
+    const show = (name: PointRule) => {
+      const current = this.store.rules().points[name];
+      return `${RULE_LABELS[name]}: ${current === DEFAULT_POINTS[name] ? current : `**${current}** (default ${DEFAULT_POINTS[name]})`}`;
+    };
+    if (!rule) {
+      if (points !== null || reset) return ['Choose a rule to change.'];
+      return ['**Points for each rule.** 25 or more is low, 45 is medium, 75 is high.', ...POINT_RULES.map(name => `- ${show(name)}`)];
+    }
+    if (points !== null && reset) return ['Pick new points or a reset, not both.'];
+    if (points === null && !reset) return [show(rule)];
+    const { [rule]: _, ...others } = this.store.get('points');
+    this.store.set('points', reset || points === DEFAULT_POINTS[rule] ? others : { ...others, [rule]: points! });
+    return [`Saved. ${show(rule)}`];
+  }
+
+  private trial(interaction: ChatInputCommandInteraction): string[] {
+    const mode = interaction.options.getString('mode');
+    if (mode) this.store.set('trial', mode === 'on');
+    const on = this.store.get('trial');
+    return [`Trial mode is ${mode ? 'now ' : ''}${on ? 'on. Alerts post in the staff channel, but nobody is pinged.' : 'off. Medium and high alerts ping people.'}`];
   }
 
   // Status
