@@ -1,6 +1,8 @@
-import { Client, Events, GatewayIntentBits, Options, Partials, type ClientOptions } from 'discord.js';
+import { Client, Events, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type Interaction } from 'discord.js';
+import { COMMANDS, Commands } from './commands.js';
 import type { Config } from './config.js';
 import { SetupError, log } from './log.js';
+import { Store } from './store.js';
 
 export function createClient(overrides: Partial<ClientOptions> = {}) {
   return new Client({
@@ -14,33 +16,59 @@ export function createClient(overrides: Partial<ClientOptions> = {}) {
 }
 
 export class Bot {
-  constructor(readonly config: Config, readonly client: Client) {
+  private readonly commands: Commands;
+
+  constructor(readonly config: Config, readonly client: Client, readonly store: Store) {
+    this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
+    client.on(Events.InteractionCreate, interaction => void this.interact(interaction));
+    client.on(Events.ChannelDelete, channel => { store.unwatch([channel.id]); });
   }
 
-  /** Resolves once Herald is connected and has found its server. */
+  /** Resolves once Herald is connected, has found its server and has registered its commands. */
   async start() {
     const ready = new Promise<void>(resolve => this.client.once(Events.ClientReady, () => resolve()));
     await this.client.login(this.config.token);
     await ready;
-    if (!this.client.guilds.cache.has(this.config.guildId)) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
+    const guild = this.client.guilds.cache.get(this.config.guildId);
+    if (!guild) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
+    await guild.commands.set(COMMANDS);
     log.info('Herald is ready.');
   }
 
   async stop() {
     await this.client.destroy();
+    this.store.close();
+  }
+
+  private async interact(interaction: Interaction) {
+    if (interaction.guildId !== this.config.guildId || !interaction.inCachedGuild()) return;
+    try {
+      if (interaction.isChatInputCommand()) await this.commands.command(interaction);
+      else if (interaction.isAnySelectMenu()) await this.commands.menu(interaction);
+    } catch (error) {
+      log.error('Handling a command or button', error);
+      if (!interaction.isRepliable()) return;
+      const content = 'Something went wrong. Please try again, and check `/herald status` if it keeps happening.';
+      const waiting = interaction.deferred && !interaction.replied && !interaction.isMessageComponent();
+      const answer = waiting ? interaction.editReply({ content })
+        : interaction.deferred || interaction.replied ? interaction.followUp({ content, flags: MessageFlags.Ephemeral })
+        : interaction.reply({ content, flags: MessageFlags.Ephemeral });
+      await answer.catch(() => undefined);
+    }
   }
 }
 
 /** Starts Herald and stops it cleanly on Ctrl+C or a service stop. */
 export async function run(config: Config, overrides: Partial<ClientOptions> = {}) {
-  const bot = new Bot(config, createClient(overrides));
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void bot.stop());
+  let bot: Bot | undefined;
   try {
+    bot = new Bot(config, createClient(overrides), new Store(config.dbPath));
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void bot?.stop());
     await bot.start();
   } catch (error) {
     log.error('Herald could not start', error);
     process.exitCode = 1;
-    await bot.stop();
+    await bot?.stop();
   }
 }
