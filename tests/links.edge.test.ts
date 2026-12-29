@@ -20,6 +20,30 @@ describe('fake sites', () => {
     assert.equal(report(`${'https://google.com/a '.repeat(40)}https://dlscord-gift.com ${'https://youtu.be/b '.repeat(40)}`).fakeSite, true));
 });
 
+describe('Discord formatting around a link with no path', () => {
+  for (const wrap of ['**X**', '*X*', '||X||', '~~X~~', '__X__', '_X_', '***X***', '`X`', 'X…', '**X**.', '||X||and more', '**X**text', '__X__text', '(**X**)', '> **X**']) {
+    test(wrap, () => {
+      assert.deepEqual(report(wrap.replace('X', 'https://dlscord-gift.com')), { ...none, fakeSite: true, unknown: true });
+      assert.deepEqual(report(wrap.replace('X', 'https://google.com')), none);
+      assert.equal(report(wrap.replace('X', 'https://my_site.evil.example')).unknown, true);
+    });
+  }
+  test('inside a masked link', () => assert.equal(report('[discord.com](https://evil.example**)').mismatch, true));
+  test('formatting marks before an @ do not hide the real site', () => {
+    for (const mark of ['*', '|', '~', '_', '__']) assert.equal(report(`https://discord.com${mark}@dlscord-gift.com/x`).fakeSite, true, mark);
+  });
+});
+
+describe('underscores in an address', () => {
+  test('are checked like any other address', () => {
+    assert.deepEqual(report('https://discord_gift.evil.example/x'), { ...none, fakeSite: true, unknown: true });
+    assert.deepEqual(report('https://free_x.evil.example/x'), { ...none, unknown: true });
+    assert.equal(report('https://free_dlscord.evil.example').fakeSite, true);
+    assert.equal(report('[google.com](https://a_b.evil.example/x)').mismatch, true);
+  });
+  test('do not matter on a good site', () => assert.deepEqual(report('https://my_photos.google.com/x'), none));
+});
+
 describe('real sites are never called fake', () => {
   for (const site of [...OFFICIAL_SITES, ...KNOWN_GOOD_SITES, ...LINK_SHORTENERS]) {
     test(site, () => {
@@ -34,11 +58,11 @@ describe('real sites are never called fake', () => {
 describe('links that hide where they go', () => {
   for (const text of [
     '[https://discord.com](https://evil.example)', '[discord.com/nitro](https://evil.example/x)', '[Google.com](http://evil.example)', '[click https://google.com now](https://evil.example)', '[www.google.com](<https://evil.example>)',
-    'https://discord.com@evil.example/', 'https://discord.com:pass@evil.example', 'https://google.com%2Flogin@evil.example/x', '[google.com](https://google.com.evil.example)', '[google.com](http://1.2.3.4)', '[google.com](http://[2001:db8::1]/x)',
+    'https://discord.com@evil.example/', 'https://discord.com:pass@evil.example', 'https://google.com%2Flogin@evil.example/x', '[google.com](https://google.com.evil.example)', '[google.com](http://1.2.3.4)', '[mychurch.org](https://evil.example)', '[youtu.be](https://evil.example)', '[bank.co.uk](https://evil.example)', '[https://photos.pictures/x](https://evil.example)', '[www.photos.pictures](https://evil.example)', '[google.com](http://[2001:db8::1]/x)',
   ]) test(text, () => assert.equal(report(text).mismatch, true));
   for (const text of [
     '[google.com](https://google.com/maps)', '[maps.google.com](https://google.com)', '[google.com](https://maps.google.com)', '[WWW.Google.com](https://google.com)', '[flyer.pdf](https://drive.google.com/x)', '[our photos.jpg](https://photos.google.com/x)',
-    '[sign up here](https://google.com)', '[7.30 pm](https://google.com)', '[Mr.Kim](https://google.com/x)'.replace('Mr.Kim', 'Mr. Kim'), '[](https://google.com)', 'https://google.com/maps/@34.05,-118.24,15z', 'https://youtube.com/@channel',
+    '[sign up here](https://google.com)', '[7.30 pm](https://google.com)', '[Mr. Kim](https://google.com/x)', '[Mr.Kim](https://google.com/x)', '[Node.js docs](https://nodejs.org)', '[README.md](https://github.com/x)', '[flyer.zip](https://drive.google.com/x)', '[photo.heic](https://google.com/x)', '[7.pm start](https://google.com/x)', '[](https://google.com)', 'https://google.com/maps/@34.05,-118.24,15z', 'https://youtube.com/@channel',
   ]) test(`${text} is honest`, () => assert.equal(report(text).mismatch, false));
 });
 

@@ -37,7 +37,8 @@ export class Bot {
   }
 
   async stop() {
-    await this.client.destroy();
+    // A silent connection never confirms that it closed.
+    await upTo5Seconds(this.client.destroy());
     this.store.close();
   }
 
@@ -59,16 +60,32 @@ export class Bot {
   }
 }
 
-/** Starts Herald and stops it cleanly on Ctrl+C or a service stop. */
+async function upTo5Seconds(work: Promise<unknown>) {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work, new Promise(resolve => { timer = setTimeout(resolve, 5_000); })]).finally(() => clearTimeout(timer));
+}
+
+/** Starts Herald, and ends the program on Ctrl+C, a service stop or a problem it can't get past. */
 export async function run(config: Config, overrides: Partial<ClientOptions> = {}) {
-  let bot: Bot | undefined;
+  let bot: Bot | undefined, ending = false;
+  /** Exits outright, because discord.js would otherwise keep trying to reconnect. Only the first reason counts. */
+  const end = async (problem?: { what: string; error: unknown }) => {
+    if (ending) return;
+    ending = true;
+    if (problem) log.error(problem.what, problem.error);
+    await bot?.stop().catch(error => log.error('Stopping', error));
+    process.exit(problem ? 1 : 0);
+  };
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void end());
   try {
     bot = new Bot(config, createClient(overrides), new Store(config.dbPath));
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void bot?.stop());
+    // Discord won't take Herald back after this.
+    bot.client.once(Events.ShardDisconnect, ({ code }) => void end({
+      what: 'Discord ended the connection',
+      error: code === 4014 ? new SetupError('Turn on Message Content Intent for the bot in the Discord Developer Portal.') : { code },
+    }));
     await bot.start();
   } catch (error) {
-    log.error('Herald could not start', error);
-    process.exitCode = 1;
-    await bot?.stop();
+    await end({ what: 'Herald could not start', error });
   }
 }

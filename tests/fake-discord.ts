@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { WebSocketServer, type WebSocket } from 'ws';
 
@@ -44,6 +44,8 @@ export class FakeDiscord {
   private readonly threads = new Map<string, any>();
   private readonly members = new Map<string, Member>();
   private readonly interactions = new Map<string, Interaction>();
+  /** What the gateway leaves out: its first message, or its answer to a sign-in. */
+  silent?: 'hello' | 'ready';
   private readonly failures: Failure[] = [];
   private readonly limits: Limit[] = [];
   private sequence = 0;
@@ -113,16 +115,22 @@ export class FakeDiscord {
     this.socket?.send(JSON.stringify({ op: 0, t: event, s: ++this.sequence, d: data }));
   }
 
+  /** Ends the connection with one of Discord's codes. 4009 means "sign in again". */
+  drop(code = 4009) { this.socket!.close(code); }
+  /** Stops answering without closing the connection, like a network that went down. */
+  freeze() { (this.socket as unknown as { _socket: Socket })._socket.pause(); }
+
   private connect(socket: WebSocket) {
     this.socket = socket;
     const send = (op: number, d: unknown) => socket.send(JSON.stringify({ op, d }));
-    send(10, { heartbeat_interval: 45_000 });
+    if (this.silent !== 'hello') send(10, { heartbeat_interval: 45_000 });
     socket.on('message', raw => {
       const packet = JSON.parse(String(raw));
       if (packet.op === 1) send(11, null);
       if (packet.op === 6) send(9, false);
       if (packet.op !== 2) return;
       this.identifies.push(packet.d);
+      if (this.silent === 'ready') return;
       this.dispatch('READY', {
         v: 10, user: this.user(BOT_ID, 'Herald', true), guilds: [{ id: GUILD_ID, unavailable: true }],
         session_id: `session-${this.identifies.length}`, resume_gateway_url: `ws://127.0.0.1:${this.port}`,
