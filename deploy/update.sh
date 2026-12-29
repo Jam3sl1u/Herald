@@ -52,7 +52,8 @@ main() {
   if restart_and_check; then
     # The saved database may hold flagged messages, so it isn't kept.
     rm -rf "$SAVED" "$PREVIOUS"
-    echo "Updated to $(git log -1 --format='%h %s')." || true # The terminal may be gone.
+    # Names the last real change, not the automatic changelog commit after it.
+    echo "Updated to $(git log -1 --format='%h %s' --invert-grep --grep='^docs: update the changelog$')." || true # The terminal may be gone.
     return
   fi
 

@@ -88,8 +88,11 @@ check "didn't restart" same "$(pid)" "$before"
 step "A good update"
 echo "A harmless change." >>"$work/dev/README.md"
 release "A good update"
-/opt/herald/deploy/update.sh
-check "installed the new version" same "$(git -C /opt/herald log -1 --format=%s)" "A good update"
+echo "An automatic entry." >>"$work/dev/README.md"
+release "docs: update the changelog"
+/opt/herald/deploy/update.sh | tee "$work/output"
+check "installed the new version" same "$(git -C /opt/herald rev-parse HEAD)" "$(git -C "$work/dev" rev-parse HEAD)"
+check "names the change, not the changelog commit after it" grep "^Updated to .* A good update\.$" "$work/output"
 check "restarted" different "$(pid)" "$before"
 check "is running" systemctl is-active --quiet herald
 

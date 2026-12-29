@@ -358,7 +358,7 @@ Herald only makes outgoing connections, so it needs no open port, domain, or web
 | `HERALD_DB_PATH` | Yes | `/var/lib/herald/herald.db` |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | No | Set both or neither |
 
-On the VPS, keep these in `/etc/herald.env`, owned by root with mode 600. Never commit them. GitHub Actions only runs the type check and tests, so it needs no tokens. If deployment is ever automated through Actions, store the values it needs as GitHub Actions secrets.
+On the VPS, keep these in `/etc/herald.env`, owned by root with mode 600. Never commit them. GitHub Actions only runs the type check and tests, and updates the changelog in the README, so it needs none of these. If deployment is ever automated through Actions, store the values it needs as GitHub Actions secrets.
 
 The systemd service is in `deploy/herald.service`. It runs as its own `herald` user, restarts after any stop, can only write to `/var/lib/herald`, and is capped at 512 MB of memory so a Herald fault can't starve Chariot. Node must be installed system-wide, because the service can't see a copy installed with nvm in a home folder.
 
