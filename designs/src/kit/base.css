@@ -7,7 +7,8 @@ body { margin: 0; overflow-x: clip; -webkit-font-smoothing: antialiased; text-re
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 a { color: inherit; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
+select { -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, #0000 50%, currentColor 50%), linear-gradient(-45deg, #0000 50%, currentColor 50%) !important; background-size: 7px 7px !important; background-position: right 21px center, right 15px center !important; background-repeat: no-repeat !important; padding-right: 2.6rem !important; }
 button { cursor: pointer; }
 canvas { display: block; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
