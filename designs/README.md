@@ -1,6 +1,6 @@
-# Eight looks for Herald
+# Nine looks for Herald
 
-Landing page designs for Herald: five directions, then three that each combine two of them. Every one is a full page, with a working alert and copy taken from what the bot does. All but Night watch also let you test your own post against the bot's scoring rules.
+Landing page designs for Herald: six directions, then three that each combine two of them. Every one is a full page, with a working alert and copy taken from what the bot does. All but Night watch also let you test your own post against the bot's scoring rules.
 
 ```bash
 npm install
@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints. The first page lists all eight.
+Open the address it prints. The first page lists all nine.
 
 | Design | Idea | Made with |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ Open the address it prints. The first page lists all eight.
 | Blazon | Every rule has a heraldic sign, and every post gets a shield on a cloth banner | three.js cloth |
 | Pneumatic | Posts travel through pipes to a gauge, a sorter, and a tray | three.js, N8AO |
 | Night watch | One scam, followed from 1:47 am until it is forgotten 30 days later | three.js ribbons and sky |
+| Tidings | A folded paper angel flies with the reader over Bethlehem, with more trumpets the worse the news | three.js paper folding |
 | True colors (Counterfeit and Blazon) | Shields engraved in one ink, where line patterns stand for colors | three.js engraving shader |
 | Marble run (Pneumatic and Counterweight) | Marbles sized by risk roll along the headings into the right bin | Matter.js, three.js |
 | Lantern (Night watch and Counterfeit) | A wall of carved posts, where scams turn to fool's gold in the light | three.js, postprocessing |
