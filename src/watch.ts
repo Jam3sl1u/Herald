@@ -30,8 +30,8 @@ export class Watcher {
   }
 
   private check(message: Message, edited: boolean) {
-    // Discord also sends updates when a link preview loads or a message is pinned.
-    if (edited && !message.editedTimestamp) return;
+    // Discord also sends updates when a link preview loads or a message is pinned, even long after an edit.
+    if (edited && this.now() - (message.editedTimestamp ?? 0) > REPEAT_WINDOW_MS) return;
     if (!this.watches(message)) return;
     const sources = [message, ...message.messageSnapshots.values()];
     // A forum post's first message has the same ID as its thread. People read the title too.

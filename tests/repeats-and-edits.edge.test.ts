@@ -135,3 +135,65 @@ test('channel names of every kind keep the links working', async t => {
   const { value } = alertsIn(fake, staff)[0].embeds[0].fields[0];
   assert.equal([...value.matchAll(/\]\(https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+\)/g)].length, names.length);
 });
+
+test('still pings when an alert turns high while Herald finds out that its post was deleted', async t => {
+  const { fake, bot, sam, rides, drivers, staff, staffRole, mediaRole } = await watchedServer(t);
+  fake.post(sam, rides, MEDIUM);
+  await settled(fake, bot);
+  fake.remove(alertsIn(fake, staff)[0].id);
+  const limit = fake.limit('PATCH', /messages/, 0, 0.3);
+  fake.post(sam, rides, MEDIUM);
+  await until(() => limit.denied, 'an edit of the deleted post');
+  fake.post(sam, drivers, MEDIUM);
+  await settled(fake, bot);
+  const [alert, ...rest] = alertsIn(fake, staff);
+  assert.equal(rest.length, 0);
+  assert.match(alert.embeds[0].title, /HIGH/);
+  assert.equal(alert.content, `<@&${staffRole}> <@&${mediaRole}>`);
+});
+
+test('replaces a deleted post more than once, each with its own repeat protection', async t => {
+  const { fake, bot, sam, rides, drivers, staff } = await watchedServer(t);
+  fake.post(sam, rides, HIGH);
+  await settled(fake, bot);
+  const nonces = [alertsIn(fake, staff)[0].nonce];
+  for (let i = 0; i < 3; i++) {
+    fake.remove(alertsIn(fake, staff)[0].id);
+    fake.post(sam, drivers, HIGH);
+    await settled(fake, bot);
+    assert.equal(alertsIn(fake, staff).length, 1);
+    nonces.push(alertsIn(fake, staff)[0].nonce);
+  }
+  assert.equal(new Set(nonces).size, 4);
+  for (const nonce of nonces) assert.ok(nonce.length <= 25, 'Discord allows 25 characters');
+});
+
+test('a long flagged message edited into something worse shows how it started and what it became', async t => {
+  const { fake, bot, sam, rides, staff } = await watchedServer(t);
+  const low = 'https://bit.ly/3xyz';
+  for (const [first, then] of [[`${MEDIUM} ${'ok '.repeat(1200)}`, `${'so '.repeat(20)} ${HIGH} ${'so '.repeat(1100)}`], [`${low} ${'hm '.repeat(660)}`, HIGH]]) {
+    const id = fake.post(sam, rides, first);
+    await settled(fake, bot);
+    fake.edit(id, then);
+    await settled(fake, bot);
+    const { description } = alertsIn(fake, staff).at(-1).embeds[0];
+    assert.ok(description.includes(first.slice(0, 30)) && description.includes(HIGH), description);
+    assert.ok(description.length <= 4096);
+  }
+});
+
+test('a message edited long ago is not checked again when it is pinned or its link loads', async t => {
+  const { fake, store, bot, sam, rides, staff } = await watchedServer(t);
+  const id = fake.post(sam, rides, 'oldword one');
+  fake.edit(id, 'oldword two');
+  await settled(fake, bot);
+  store.addTerm('harmful', 'oldword', 'high');
+  const start = fake.now();
+  fake.now = () => start + minutes(10) + 1000;
+  fake.preview(id);
+  await settled(fake, bot);
+  assert.equal(alertsIn(fake, staff).length, 0);
+  fake.edit(id, 'oldword three');
+  await settled(fake, bot);
+  assert.equal(alertsIn(fake, staff).length, 1);
+});
