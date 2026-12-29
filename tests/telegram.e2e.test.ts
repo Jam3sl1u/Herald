@@ -45,8 +45,9 @@ describe('the real program', { concurrency: 3 }, () => {
     await program.advance(120_000);
     await until(() => telegram.delivered.length, 'the message');
     await program.restart();
-    await program.advance(600_000);
-    await fake.command(admin, 'status');
+    // Stays under 10 minutes in all, when Telegram would hear that nobody took it.
+    await program.advance(300_000);
+    await until(() => program.minutes(4), 'a few more rounds');
     assert.equal(telegram.delivered.length, 1);
   });
 
