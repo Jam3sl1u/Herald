@@ -70,7 +70,7 @@ export class Alerts {
     if (this.store.alert(id)?.telegram === 'pending') void this.sendTelegram(id);
   }
 
-  /** Sends the Telegram messages that are due. Stops at the first problem, so a slow Telegram can't hold up the other jobs. */
+  /** Sends the Telegram messages that are due. Stops when Telegram is slow or asks for a pause, so it can't hold up the other jobs. */
   async sendTelegrams() {
     for (const id of this.store.telegramDue(this.now())) {
       // Still being posted. Its message goes out right after, with a link to the post.
@@ -144,16 +144,17 @@ export class Alerts {
     return alert !== null && JSON.stringify(this.render(alert)) !== JSON.stringify(sent);
   }
 
-  /** Returns false when Telegram isn't taking messages right now. */
+  /** Returns false when Telegram doesn't answer, or asks Herald to wait. */
   private async sendTelegram(id: number): Promise<boolean> {
     let working = true;
     const error = await this.inTurn(`telegram ${id}`, async () => {
       const alert = this.store.alert(id);
       if (!this.telegram || alert?.telegram !== 'pending' || alert.telegramNextAt! > this.now()) return;
-      if (alert.status === 'deleted') return this.store.dropTelegram(id);
+      if (alert.status === 'deleted' || this.store.get('trial')) return this.store.dropTelegram(id);
       if (this.telegramOpensAt > this.now()) { working = false; return; }
       const failure = await this.telegram.send(this.telegramText(alert));
-      working = !failure;
+      // A refusal, such as a bad token, is quick and may be different for the next message.
+      working = !failure?.code && !failure?.retryAfterMs;
       // Being asked to wait is not a failed try. Telegram allows about 20 messages a minute in a group.
       if (failure?.retryAfterMs) this.store.telegramLater(id, this.telegramOpensAt = this.now() + failure.retryAfterMs);
       // A little under a minute, so the next one-minute round picks it up.
@@ -169,7 +170,7 @@ export class Alerts {
   /** Leaves out the message and the member's name, because Telegram is outside the server. */
   private telegramText(alert: Alert) {
     const copies = this.store.copies(alert.id);
-    const names = [...new Set(copies.map(copy => copy.channelId))].map(id => `#${this.channelName(id)}`);
+    const names = [...new Set(copies.map(copy => `#${this.channelName(copy.channelId)}`))];
     const shown = names.length > 5 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
     return [
       `🔴 High alert in ${listOf(shown)}`,
