@@ -2,7 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError, EmbedBui
 import { SetupError, describeError, log } from './log.js';
 import { RULE_LABELS } from './rules.js';
 import { isHigher, type Level } from './score.js';
-import type { Alert, SavedCopy, Store } from './store.js';
+import { EDITED_TO, type Alert, type SavedCopy, type Store } from './store.js';
 import type { Telegram } from './telegram.js';
 import { listOf, plural } from './text.js';
 
@@ -30,7 +30,16 @@ export function timeInServer(joinedAt: number, at: number): string {
 export function codeBox(text: string): string {
   // A hidden space between backticks stops the text from closing the box.
   const safe = text.replace(/`(?=`)/g, '`\u200b');
-  return `\`\`\`\n${safe.length > SHOWN_TEXT ? `${safe.slice(0, SHOWN_TEXT).toWellFormed()}…` : safe}\n\`\`\``;
+  return `\`\`\`\n${shorten(safe, SHOWN_TEXT)}\n\`\`\``;
+}
+
+/** Cuts text that is too long. If it was edited, its start and its newest text each keep a part. */
+export function shorten(text: string, limit: number): string {
+  const cut = (part: string, length: number) => (part.length > length ? `${part.slice(0, length).toWellFormed()}…` : part);
+  const edit = text.length > limit ? text.lastIndexOf(EDITED_TO) : -1;
+  if (edit < 0) return cut(text, limit);
+  const newest = cut(text.slice(edit), Math.max(limit / 2, limit - edit));
+  return cut(text.slice(0, edit), limit - newest.length) + newest;
 }
 
 /** True when Discord says a message or channel no longer exists. */
@@ -46,6 +55,8 @@ export class Alerts {
   private readonly running = new Map<string, Promise<unknown>>();
   private readonly waiting = new Map<number, Promise<unknown>>();
   private telegramOpensAt = 0;
+  /** For each alert, the last of its posts that someone deleted. */
+  private readonly deleted = new Map<number, string>();
 
   constructor(private readonly client: Client, private readonly store: Store, private readonly guildId: string,
     private readonly telegram: Telegram | null, private readonly now: () => number) {}
@@ -60,7 +71,7 @@ export class Alerts {
     if (this.store.alert(id)?.telegram === 'pending') void this.sendTelegram(id);
   }
 
-  /** Sends the Telegram messages that are due. Stops at the first problem, so a slow Telegram can't hold up the other jobs. */
+  /** Sends the Telegram messages that are due. Stops when Telegram is slow or asks for a pause, so it can't hold up the other jobs. */
   async sendTelegrams() {
     for (const id of this.store.telegramDue(this.now())) {
       // Still being posted. Its message goes out right after, with a link to the post.
@@ -139,9 +150,9 @@ export class Alerts {
     return next;
   }
 
-  private async write(id: number) {
+  private async write(id: number): Promise<void> {
     this.waiting.delete(id);
-    let alert = this.store.alert(id);
+    const alert = this.store.alert(id);
     if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
     const trial = this.store.get('trial');
@@ -162,14 +173,17 @@ export class Alerts {
         return this.store.synced(id, alert.level, this.changedSince(id, sent));
       } catch (error) {
         if (!isGone(error)) throw error;
+        this.deleted.set(id, alert.staffMessageId);
         this.store.unpost(id);
-        alert = this.store.alert(id)!;
+        // The alert may have changed while Discord was answering, so start over.
+        return this.write(id);
       }
     }
     const channel = await this.channel(this.store.get('staffChannelId'));
     // If Discord saved an earlier try but its answer was lost, the nonce returns that post instead of making a second one.
+    // It holds 25 characters. Naming the post being replaced stops Discord from returning that one.
     const sent = this.render(alert);
-    const post = await channel.send({ ...sent, content: mentions || undefined, allowedMentions, nonce: `alert-${id}${isNews ? '' : '-again'}`, enforceNonce: true });
+    const post = await channel.send({ ...sent, content: mentions || undefined, allowedMentions, nonce: `${id}-${this.deleted.get(id)?.slice(-16) ?? 'new'}`, enforceNonce: true });
     this.store.posted(id, channel.id, post.id, alert.level, this.changedSince(id, sent));
   }
 
@@ -179,16 +193,17 @@ export class Alerts {
     return alert !== null && JSON.stringify(this.render(alert)) !== JSON.stringify(sent);
   }
 
-  /** Returns false when Telegram isn't taking messages right now. */
+  /** Returns false when Telegram doesn't answer, or asks Herald to wait. */
   private async sendTelegram(id: number): Promise<boolean> {
     let working = true;
     const error = await this.inTurn(`telegram ${id}`, async () => {
       const alert = this.store.alert(id);
       if (!this.telegram || alert?.telegram !== 'pending' || alert.telegramNextAt! > this.now()) return;
-      if (alert.status === 'deleted') return this.store.dropTelegram(id);
+      if (alert.status === 'deleted' || this.store.get('trial')) return this.store.dropTelegram(id);
       if (this.telegramOpensAt > this.now()) { working = false; return; }
       const failure = await this.telegram.send(this.telegramText(alert));
-      working = !failure;
+      // A refusal, such as a bad token, is quick and may be different for the next message.
+      working = !failure?.code && !failure?.retryAfterMs;
       // Being asked to wait is not a failed try. Telegram allows about 20 messages a minute in a group.
       if (failure?.retryAfterMs) this.store.telegramLater(id, this.telegramOpensAt = this.now() + failure.retryAfterMs);
       // A little under a minute, so the next one-minute round picks it up.
@@ -204,7 +219,7 @@ export class Alerts {
   /** Leaves out the message and the member's name, because Telegram is outside the server. */
   private telegramText(alert: Alert) {
     const copies = this.store.copies(alert.id);
-    const names = [...new Set(copies.map(copy => copy.channelId))].map(id => `#${this.channelName(id)}`);
+    const names = [...new Set(copies.map(copy => `#${this.channelName(copy.channelId)}`))];
     const shown = names.length > 5 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
     return [
       `${alert.escalatedAt ? '⏰ Nobody has taken this high alert yet, in' : '🔴 High alert in'} ${listOf(shown)}`,
@@ -268,17 +283,18 @@ export class Alerts {
     return [`🗑️ <@${alert.deletedBy}> ${done}`, WARNING_RESULT[alert.warning!]];
   }
 
-  /** The channel's name, for people who can't open a link to it. */
-  channelName(id: string) {
+  /** The channel's name, for text that leaves the staff channel. A thread gives its channel's name, because members write thread titles. */
+  channelName(id: string): string {
     const channel = this.client.channels.cache.get(id);
-    return channel && 'name' in channel && channel.name ? channel.name : 'a channel';
+    return (channel?.isThread() ? channel.parent?.name : channel && 'name' in channel && channel.name) || 'a channel';
   }
 
   /** A link to every copy, or as many as fit in one field. */
   private links(copies: SavedCopy[]) {
     let value = '';
     for (const [i, copy] of copies.entries()) {
-      const name = escapeMarkdown(this.channelName(copy.channelId).replace(/[[\]]/g, '').slice(0, 40));
+      const channel = this.client.channels.cache.get(copy.channelId);
+      const name = escapeMarkdown((channel?.isThread() ? channel.name : this.channelName(copy.channelId)).replace(/[[\]]/g, '').slice(0, 40));
       const link = `${i ? ' · ' : ''}[#${name}](${messageLink(copy.channelId, copy.messageId, this.guildId)})`;
       if (value.length + link.length > 990) return `${value} and ${copies.length - i} more`;
       value += link;

@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { WebSocketServer, type WebSocket } from 'ws';
 
@@ -50,6 +50,9 @@ export class FakeDiscord {
   private readonly members = new Map<string, Member>();
   private readonly messages = new Map<string, Map<string, any>>();
   private readonly interactions = new Map<string, Interaction>();
+  /** What the gateway leaves out: its first message, or its answer to a sign-in. */
+  silent?: 'hello' | 'ready';
+  private down = false;
   private readonly failures: Failure[] = [];
   private readonly limits: Limit[] = [];
   private sequence = 0;
@@ -70,7 +73,7 @@ export class FakeDiscord {
   }
 
   /** Client options that point discord.js at this server. */
-  get options() { return { rest: { api: `http://127.0.0.1:${this.port}/api`, retries: 0 } }; }
+  get options() { return { rest: { api: `http://127.0.0.1:${this.port}/api`, retries: 0 }, waitGuildTimeout: 2_000 }; }
 
   async stop() {
     for (const socket of this.wss.clients) socket.terminate();
@@ -118,9 +121,10 @@ export class FakeDiscord {
   dispatch(event: string, data: unknown) {
     this.socket?.send(JSON.stringify({ op: 0, t: event, s: ++this.sequence, d: data }));
   }
-
-  /** Cuts the connection and refuses to continue the old session, as after a long outage. */
+  /** Ends the connection with one of Discord's codes. 4009 means "sign in again". */
   drop(code = 4009) { this.socket!.close(code); }
+  /** Stops answering without closing the connection, like a network that went down. */
+  freeze() { (this.socket as unknown as { _socket: Socket })._socket.pause(); }
 
   /** Waits until Herald has received everything sent so far. */
   delivered() {
@@ -133,20 +137,27 @@ export class FakeDiscord {
   private connect(socket: WebSocket) {
     this.socket = socket;
     const send = (op: number, d: unknown) => socket.send(JSON.stringify({ op, d }));
-    send(10, { heartbeat_interval: 45_000 });
+    if (this.silent !== 'hello') send(10, { heartbeat_interval: 45_000 });
     socket.on('message', raw => {
       const packet = JSON.parse(String(raw));
       if (packet.op === 1) send(11, null);
       if (packet.op === 6) send(9, false);
       if (packet.op !== 2) return;
       this.identifies.push(packet.d);
+      if (this.silent === 'ready') return;
       this.dispatch('READY', {
         v: 10, user: this.user(BOT_ID, 'Herald', true), guilds: [{ id: GUILD_ID, unavailable: true }],
         session_id: `session-${this.identifies.length}`, resume_gateway_url: `ws://127.0.0.1:${this.port}`,
         application: { id: BOT_ID, flags: 0 },
       });
-      this.dispatch('GUILD_CREATE', this.guild());
+      if (!this.down) this.dispatch('GUILD_CREATE', this.guild());
     });
+  }
+  /** Makes the server unavailable, as in a Discord outage, and brings it back. */
+  outage(down: boolean) {
+    this.down = down;
+    if (down) this.dispatch('GUILD_DELETE', { id: GUILD_ID, unavailable: true });
+    else this.dispatch('GUILD_CREATE', this.guild());
   }
 
   // The server and its people
@@ -267,6 +278,14 @@ export class FakeDiscord {
   preview(messageId: string) {
     const message = Object.assign(this.find(messageId), { embeds: [{ type: 'link', url: 'https://example.com', title: 'Preview' }] });
     this.dispatch('MESSAGE_UPDATE', this.live(message));
+  }
+  /** Posts in a forum. Discord gives the first message the same ID as its thread. */
+  forumPost(member: Member, forumId: string, title: string, content: string) {
+    const id = this.thread(forumId, title);
+    const message = { ...this.build(member, id, content, {}), id };
+    this.messages.set(id, new Map([[id, message]]));
+    this.dispatch('MESSAGE_CREATE', this.live(message));
+    return id;
   }
 
   // Commands, buttons and menus
