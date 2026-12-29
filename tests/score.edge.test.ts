@@ -130,3 +130,32 @@ describe('admin lists with awkward entries', () => {
 test('asking whether something is free to use is not a giveaway', () => {
   for (const text of ['is the piano free on Sunday?', 'is the camera free to use tonight', 'are you free to help with the laptop?', 'xbox night, come if you are free']) assert.equal(level(text), 'none', text);
 });
+
+describe('gaps found in review', () => {
+  const longAgo = { days: 700 };
+  for (const [text, options, expected] of [
+    ['Free MacBooks, DM me your number', { days: 2 }, 'high'], ['3 iPhones for free, text me', { days: 2 }, 'high'], ['free gift cards and laptops, dm me', { days: 2 }, 'high'],
+    ['I am offering my MacBook for free to a student in need, text me', { days: 2 }, 'high'], ['MacBook and PS5 for free this weekend, text me', { days: 2 }, 'high'], ['piano for free on Sunday, dm me', { days: 2 }, 'high'], ['camera for free Saturday, dm me', { days: 2 }, 'high'],
+    ['Selling 2 concert tickets $80 each, text (949) 555-0100', { days: 3 }, 'medium'], ['Selling 2 concert tickets $80 each, text +1 (949)555.0100', { days: 3 }, 'medium'],
+    ['Is anyone free Sunday to run the camera?', { days: 10 }, 'none'], ["I'm free Saturday, I can help move the piano", { days: 1 }, 'none'], ['who is free wednesday or thursday for camera practice', { days: 1 }, 'none'],
+    ['call (or text) the office, room 555-0100', { days: 1 }, 'none'],
+  ] as const) test(`${expected}: ${text}`, () => assert.equal(level(text, options), expected));
+
+  test('emoji and mentions do not count towards the length of a repeat', () => {
+    const three = { ...longAgo, copiesInChannel: 3 };
+    for (const text of ['<:pray:1234567890123456789>', '<a:party_time:1234567890123456789> yes', '<@123456789012345678>', '<@!123456789012345678> hi', '<@&123456789012345678>', '<#123456789012345678>', '<:a:1234567890123456789><:b:1234567890123456789>']) assert.equal(level(text, three), 'none', text);
+    assert.equal(level('<:pray:1234567890123456789> come and join my new server', three), 'medium');
+  });
+  test('an entry that starts or ends with a symbol matches when it touches a word there', () => {
+    const harmful = (value: string, text: string) => level(text, {}, { ...DEFAULT_RULES, harmful: [{ value, level: 'high' }] });
+    for (const [value, text] of [['😡', 'go away😡'], ['😡', '😡you'], ['$$$', 'make$$$now'], ['bad😡', 'so bad😡ok']]) assert.equal(harmful(value, text), 'high', text);
+    assert.equal(harmful('bad😡', 'notbad😡'), 'none');
+    assert.equal(harmful('😡bad', '😡badly'), 'none');
+  });
+  test('only pictures count as an image from a new member', () => {
+    const post = (...attachments: string[]) => score(input('', { days: 1, attachments })).reasons.map(reason => reason.rule);
+    for (const name of ['voice-message.ogg:9000', 'bulletin.pdf:1000', 'song.mp3:5', 'png:5', 'photo.png.zip:5']) assert.deepEqual(post(name), [], name);
+    for (const name of ['photo.png:1000', 'IMG_1.JPG:5', 'a.jpeg:1', 'a.gif:1', 'a.webp:1', 'IMG.HEIC:1', 'SPOILER_x.png:3']) assert.deepEqual(post(name), ['new_member_image'], name);
+    assert.deepEqual(post('bulletin.pdf:1', 'photo.png:1'), ['new_member_image']);
+  });
+});

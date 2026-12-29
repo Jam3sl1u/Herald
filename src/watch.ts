@@ -10,7 +10,9 @@ import type { Alert, Store } from './store.js';
 /** A message's text and files, including anything it forwards. */
 function read(message: Message) {
   const sources = [message, ...message.messageSnapshots.values()];
-  const text = sources.map(source => source.content).filter(Boolean).join('\n');
+  // A forum post's first message has the same ID as its thread. People read the title too.
+  const title = message.channel.isThread() && message.id === message.channelId ? message.channel.name : '';
+  const text = [title, ...sources.map(source => source.content)].filter(Boolean).join('\n');
   const files = sources.flatMap(source => [...source.attachments.values()]);
   return {
     text, files: files.map(file => file.name),
@@ -21,7 +23,7 @@ function read(message: Message) {
 }
 type Content = ReturnType<typeof read>;
 
-/** Checks messages in watched channels, one at a time, and turns risky ones into alerts. */
+/** Checks messages in watched channels, in the order they arrive, and turns risky ones into alerts. */
 export class Watcher {
   private readonly repeats = new RepeatTracker();
   private queue: Promise<unknown> = Promise.resolve();
@@ -56,10 +58,14 @@ export class Watcher {
   /** Notes messages that were deleted. In the same line, so a deletion can't overtake its message. */
   removed(messageIds: string[]) {
     this.enqueue(() => {
+      for (const id of messageIds) this.repeats.removed(id, this.now());
       const changed = new Set(messageIds.map(id => this.store.markRemoved(id, this.now())));
       for (const id of changed) if (id !== null) void this.alerts.sync(id);
     });
   }
+
+  /** Notes that a channel or thread was deleted, with everything in it. */
+  channelRemoved(channelId: string) { this.enqueue(() => this.removed([...new Set([...this.store.messagesIn(channelId), ...this.repeats.messagesIn(channelId)])])); }
 
   /** Records a message that staff picked themselves. Returns null if it already has an alert. */
   flagByHand(message: Message, member: GuildMember | null, by: string): Alert | null {
@@ -82,8 +88,8 @@ export class Watcher {
   }
 
   private check(message: Message, edited: boolean) {
-    // Discord also sends updates when a link preview loads or a message is pinned.
-    if (edited && !message.editedTimestamp) return;
+    // Discord also sends updates when a link preview loads or a message is pinned, even long after an edit.
+    if (edited && this.now() - (message.editedTimestamp ?? 0) > REPEAT_WINDOW_MS) return;
     if (!this.watches(message)) return;
     const content = read(message);
     if (!content.shown) return;

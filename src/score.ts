@@ -31,6 +31,10 @@ export const isHigher = (a: Level | 'none', b: Level | 'none') => LEVELS.indexOf
 
 const DAY = 86_400_000;
 const MIN_REPEAT_LENGTH = 15;
+/** How Discord writes custom emoji and mentions. */
+const DISCORD_CODE = /<(?:a?:\w+:|[@#][!&]?)\d+>/g;
+/** An image file, as its name and size. */
+const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|heic|heif|bmp)(?::\d+)?$/i;
 /** Members past this point get a discount on everyday and supporting rules. */
 export const isLongTime = (joinedAt: number | null, at: number) => joinedAt !== null && at - joinedAt >= 180 * DAY;
 
@@ -39,11 +43,13 @@ function newness(joinedAt: number | null, accountCreatedAt: number, at: number) 
   return (days < 1 ? 1.6 : days < 7 ? 1.4 : days < 30 ? 1.2 : 1) + (at - accountCreatedAt < 30 * DAY ? 0.2 : 0);
 }
 
-/** Matches a whole word or phrase. Chinese, Japanese and Korean match anywhere, since words there aren't always split by spaces. */
+/** Matches a whole word or phrase. Symbols and emoji can touch a word. So can Chinese, Japanese and Korean, where words aren't always split by spaces. */
 function phrase(value: string) {
   const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const anywhere = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(value);
-  return new RegExp(anywhere ? escaped : `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'gu');
+  const before = !anywhere && /^[\p{L}\p{N}]/u.test(value) ? '(?<![\\p{L}\\p{N}])' : '';
+  const after = !anywhere && /[\p{L}\p{N}]$/u.test(value) ? '(?![\\p{L}\\p{N}])' : '';
+  return new RegExp(before + escaped + after, 'gu');
 }
 
 /** Scores one message. No Discord or database access, so the same input always gives the same answer. */
@@ -79,12 +85,12 @@ export function score(message: ScoreInput, rules: Rules = DEFAULT_RULES): Score 
   const everyday = add('giveaway', giving && !pricey) + add('selling', PATTERNS.selling.test(words));
   let core = add('pricey_giveaway', pricey) + add('money_bait', PATTERNS.money.test(words)) + add('unknown_link', links.unknown) + add('disguised', disguised);
   if (!message.trusted) {
-    const canRepeat = text.length >= MIN_REPEAT_LENGTH || hasLink || message.attachments.length > 0;
+    const canRepeat = text.replace(DISCORD_CODE, '').length >= MIN_REPEAT_LENGTH || hasLink || message.attachments.length > 0;
     const many = message.channels >= 3 || message.copiesInChannel >= 3;
     core += add('repeat_many', canRepeat && many) + add('repeat_two', canRepeat && !many && message.channels === 2);
     core += add('mass_ping', message.pingsEveryone || message.pings >= 5);
   }
-  core += add('new_member_image', !text && message.attachments.length > 0 && message.joinedAt !== null && message.at - message.joinedAt < 7 * DAY);
+  core += add('new_member_image', !text && message.attachments.some(file => IMAGE.test(file)) && message.joinedAt !== null && message.at - message.joinedAt < 7 * DAY);
 
   let supporting = 0;
   if (core + everyday > 0) {
