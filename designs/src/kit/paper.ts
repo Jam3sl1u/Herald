@@ -17,20 +17,23 @@ export const line = { value: 0 };
 /**
  * Colored paper. Light picks one of four tones, so a fold in yellow paper turns amber and never a muddy green.
  * With `day`, the paper has a second set of tones. They show below `line`, a height on the canvas in device pixels.
+ * With `back`, the other side of the sheet has its own tones. With `ink`, a map's printing fades as the value goes from 1 to 0.
  * With `sway`, the sheet moves in the air by how far along it each point is, which the geometry gives as `along`.
  */
-export function paper(tones: Tones, options: { flat?: boolean; sway?: number; day?: Tones } = {}) {
-  const material = new THREE.MeshLambertMaterial({ color: '#fff', side: THREE.DoubleSide, flatShading: options.flat ?? true });
+export function paper(tones: Tones, options: { flat?: boolean; sway?: number; day?: Tones; back?: Tones; map?: THREE.Texture; ink?: { value: number } } = {}) {
+  const material = new THREE.MeshLambertMaterial({ color: '#fff', side: THREE.DoubleSide, flatShading: options.flat ?? true, map: options.map ?? null });
   const colors = (from: Tones) => ({ value: from.map(tone => new THREE.Color(tone)) });
-  const ramp = colors(tones), day = colors(options.day ?? tones);
+  const ramp = colors(tones), day = colors(options.day ?? tones), back = colors(options.back ?? tones), ink = options.ink ?? { value: 1 };
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uTones: ramp, uDay: day, uLine: line });
+    Object.assign(shader.uniforms, { uTones: ramp, uDay: day, uBack: back, uInk: ink, uLine: line });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uTones[4];\nuniform vec3 uDay[4];\nuniform float uLine;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uTones[4];\nuniform vec3 uDay[4];\nuniform vec3 uBack[4];\nuniform float uLine;\nuniform float uInk;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = gl_FrontFacing ? mix(vec3(1.0), diffuseColor.rgb, uInk) : vec3(1.0);')
       .replace('#include <opaque_fragment>', `
         float lit = clamp(dot(outgoingLight, vec3(.3333)), 0.0, 1.0);
         float day = step(gl_FragCoord.y, uLine);
         vec3 fold = mix(uTones[0], uDay[0], day), shade = mix(uTones[1], uDay[1], day), sheet = mix(uTones[2], uDay[2], day), glint = mix(uTones[3], uDay[3], day);
+        if (!gl_FrontFacing) { fold = mix(uBack[0], fold, day); shade = mix(uBack[1], shade, day); sheet = mix(uBack[2], sheet, day); glint = mix(uBack[3], glint, day); }
         outgoingLight = mix(mix(mix(fold, shade, smoothstep(.02, .3, lit)), sheet, smoothstep(.26, .62, lit)), glint, smoothstep(.66, 1.0, lit));
         #include <opaque_fragment>`);
     if (options.sway) {
