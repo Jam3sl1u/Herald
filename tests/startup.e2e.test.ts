@@ -100,7 +100,7 @@ describe('while running', { concurrency: 4 }, () => {
   test('connects again, with a fresh sign-in, after losing the connection', async t => {
     const { fake, run } = await setup(t);
     await isReady(run);
-    (fake as any).socket.close(4009);
+    fake.drop();
     await until(() => fake.identifies.length === 2, 'the second sign-in', 15_000);
     assert.equal(run.code, undefined);
   });
@@ -112,6 +112,65 @@ describe('while running', { concurrency: 4 }, () => {
       for (const signal of signals) run.child.kill(signal);
       await exits(run);
       assert.equal(run.code === 0 || run.code === null, true);
+    });
+  }
+});
+
+describe('stopping when Discord is not answering', { concurrency: 4 }, () => {
+  /** systemd waits 90 seconds before it kills a service. */
+  async function stopsSoon(run: Awaited<ReturnType<typeof setup>>['run']) {
+    run.child.kill('SIGTERM');
+    await until(() => run.code !== undefined, `an end to:\n${run.output}`, 8_000);
+    assert.equal(run.code, 0, run.output);
+    assert.doesNotMatch(run.output, /could not start/i);
+  }
+
+  test('before Discord says hello', async t => {
+    const { fake, run } = await setup(t, fake => { fake.silent = 'hello'; });
+    await until(() => (fake as any).socket, 'a connection', 10_000);
+    await stopsSoon(run);
+  });
+  test('before Discord answers the sign-in', async t => {
+    const { fake, run } = await setup(t, fake => { fake.silent = 'ready'; });
+    await until(() => fake.identifies.length, 'a sign-in', 10_000);
+    fake.silent = undefined;
+    await stopsSoon(run);
+    assert.doesNotMatch(run.output, /is ready/);
+  });
+  test('while Herald is reconnecting', async t => {
+    const { fake, run } = await setup(t);
+    await isReady(run);
+    await fake.stop();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    await stopsSoon(run);
+  });
+  test('after the network goes silent', async t => {
+    const { fake, run } = await setup(t);
+    await isReady(run);
+    fake.freeze();
+    await stopsSoon(run);
+  });
+});
+
+describe('when Discord ends the connection for good', { concurrency: 4 }, () => {
+  const ENDS = [[4004, /code 4004/], [4014, /Message Content Intent/]] as const;
+  for (const [code, message] of ENDS) {
+    test(`stops with an error that says why (${code})`, async t => {
+      const { fake, run } = await setup(t);
+      await isReady(run);
+      fake.drop(code);
+      await exits(run);
+      assert.equal(run.code, 1);
+      assert.match(run.output, message);
+    });
+    test(`says why when it happens during sign-in (${code})`, async t => {
+      const { fake, run } = await setup(t, fake => { fake.silent = 'ready'; });
+      await until(() => fake.identifies.length, 'a sign-in', 10_000);
+      fake.drop(code);
+      await exits(run);
+      assert.equal(run.code, 1);
+      assert.match(run.output, message);
+      assert.doesNotMatch(run.output, /unknown error/);
     });
   }
 });
