@@ -163,7 +163,7 @@ export class Commands {
       return imitatesOfficialSite(site) ? { problem: 'That site imitates Discord or Steam, so it can\'t be marked as good.' } : { value: site };
     }
     const value = cleanText(typed).text;
-    const usable = /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) && !/^[\p{L}\p{N}]$/u.test(value);
+    const usable = /[\p{L}\p{N}\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(value) && !/^[\p{L}\p{N}]$/u.test(value);
     return usable ? { value } : { problem: 'Use at least 2 letters or numbers, or an emoji.' };
   }
 
@@ -271,7 +271,7 @@ export class Commands {
     if (!admins.length) problems.push('The admin list is empty, so staff roles are pinged again when nobody takes a high alert.');
     const staffChannel: GuildBasedChannel | undefined = staffId ? guild.channels.cache.get(staffId) : undefined;
     for (const id of admins) {
-      const member = await guild.members.fetch(id).catch(() => null);
+      const member = await guild.members.fetch({ user: id, force: true }).catch(() => null);
       if (!member) problems.push(`<@${id}> left the server but is on the admin list.`);
       else if (staffChannel && !staffChannel.permissionsFor(member).has(PermissionsBitField.Flags.ViewChannel)) problems.push(`<@${id}> can't see the staff channel, so pings won't reach them.`);
     }
