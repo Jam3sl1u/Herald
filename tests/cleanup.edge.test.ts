@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
+import { Bot, createClient } from '../src/bot.js';
+import { Store } from '../src/store.js';
 import { until } from './fake-discord.js';
+import { fakeTelegram } from './fake-telegram.js';
 import { alertsIn, flag, settled, watchedServer } from './harness.js';
 
 const MINUTE = 60_000;
@@ -127,4 +130,87 @@ test('a new copy of an expired message makes a new alert', async t => {
   fake.post(sam, rides, TEXT);
   await settled(fake, bot);
   assert.equal(alertsIn(fake, staff).length, 1);
+});
+
+test('comes before the jobs that wait for Discord', async t => {
+  const world = await setup(t, { expectErrors: true });
+  const { fake, bot, store, sam, rides, staff, set } = world;
+  await flag(world, sam, rides, TEXT);
+  set(31 * DAY);
+  fake.fail('POST', new RegExp(`/channels/${staff}/messages`), 503, 0);
+  await flag(world, sam, rides, HIGH);
+  fake.recover();
+  const limit = fake.limit('POST', new RegExp(`/channels/${staff}/messages`), 0, 0.5);
+  const round = bot.tick();
+  await until(() => limit.denied, 'the other alert to be held up');
+  assert.equal(store.alert(1)?.content ?? null, null);
+  await round;
+});
+
+test('clears old text even when Herald cannot sign in, and updates the posts once it can', async t => {
+  const world = await setup(t, { expectErrors: true });
+  const { fake, sam, rides, at } = world;
+  const { post } = await flag(world, sam, rides, TEXT);
+  await at(30 * DAY - MINUTE);
+  await world.bot.stop();
+  world.set(30 * DAY + MINUTE);
+  const path = world.bot.config.dbPath;
+  for (let i = 0; i < 2; i++) {
+    const store = new Store(path);
+    const client = createClient(fake.options);
+    t.mock.method(client, 'login', async () => { throw new Error('An invalid token was provided.'); });
+    const bot = new Bot(world.bot.config, client, store, () => fake.now());
+    await assert.rejects(bot.start(), /invalid token/);
+    assert.ok(!onDisk(path).includes('zebra-umbrella'));
+    await bot.stop();
+  }
+  assert.ok(post.embeds.length, 'the post is still there');
+  await world.restart();
+  await world.bot.idle();
+  assert.match(post.content, /expired/i);
+  assert.equal(world.store.alert(1), null);
+});
+
+describe('after an alert was only half removed', () => {
+  const half = async (t: TestContext) => {
+    const world = await setup(t, { expectErrors: true });
+    const flagged = await flag(world, world.sam, world.rides, TEXT);
+    world.fake.fail('PATCH', new RegExp(flagged.post.id), 403, 50013);
+    await world.at(31 * DAY);
+    assert.equal(world.store.alert(1)!.content, null);
+    return { ...world, ...flagged };
+  };
+  test('its message is forgotten too', async t => {
+    const { store, messageId } = await half(t);
+    assert.equal(store.alertForMessage(messageId), null);
+    assert.deepEqual(store.copies(1), []);
+  });
+  test('staff can flag its message by hand', async t => {
+    const { fake, bot, store, helper, messageId } = await half(t);
+    const question = await fake.menuAction(helper, messageId, 'Delete and warn');
+    const answer = await fake.click(helper, question, 'Yes, delete and warn');
+    await settled(fake, bot);
+    assert.doesNotMatch(answer.text, /expired/i);
+    assert.equal(store.alert(2)!.status, 'deleted');
+  });
+  test('it no longer counts as an earlier alert', async t => {
+    const { fake, bot, store, sam, rides } = await half(t);
+    fake.post(sam, rides, HIGH);
+    await settled(fake, bot);
+    assert.equal(store.earlierAlerts(2), 0);
+  });
+});
+
+test('an alert that expires while Herald is off pings nobody and tells Telegram nothing', async t => {
+  const telegram = await fakeTelegram(t);
+  const world = await setup(t, { telegram: telegram.config, expectErrors: true });
+  const { fake, store, sam, rides, staff, at } = world;
+  store.set('admins', [fake.member('Ann').id]);
+  telegram.next.push({ status: 500 });
+  const { post } = await flag(world, sam, rides, HIGH);
+  fake.fail('PATCH', new RegExp(post.id), 403, 50013);
+  await at(31 * DAY);
+  await at(31 * DAY + MINUTE);
+  assert.ok(!fake.messagesIn(staff).some(message => /nobody has taken/i.test(message.content)));
+  assert.equal(telegram.delivered.length, 0);
 });

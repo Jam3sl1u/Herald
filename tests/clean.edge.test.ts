@@ -15,16 +15,33 @@ describe('ways of hiding "free nitro"', () => {
   for (const [name, text] of Object.entries(disguises)) test(name, () => assert.equal(clean(text), 'free nitro'));
 });
 
+describe('Greek capitals that only look Latin as capitals', () => {
+  for (const [text, expected] of [['FREE ΝITRO', 'free nitro'], ['ΜACBOOK', 'macbook'], ['CΗEAP', 'cheap'], ['PRIΖE', 'prize'], ['MONEΥ', 'money'], ['frεε ΝΙTRΟ', 'free nitro']]) {
+    test(text, () => assert.deepEqual(cleanText(text), { text: expected, disguised: true }));
+  }
+});
+
+describe('two disguises at once', () => {
+  const FREE = { text: 'free', disguised: true };
+  for (const [name, text, expected] of [
+    ['a look-alike in a spaced word', 'f r \u0435 e', FREE], ['a look-alike in a dotted word', 'F.R.\u0395.E', FREE], ['a Greek capital in a spaced word', 'Ν I T R O', { text: 'nitro', disguised: true }],
+    ['an accent on a look-alike', 'fr\u0435\u0301e', FREE], ['a ready-made accented look-alike', 'frёe', FREE], ['an accented look-alike in a spaced word', 'f r ё e', FREE],
+    ['a hidden character before an accent', 'fre\u200b\u0301e', FREE], ['a hidden character after an accent', 'fre\u0301\u200be', FREE], ['a hidden character in a spaced word', 'f\u200b r e e', FREE],
+    ['letters with two spaces between them', 'f  r  e  e', FREE], ['one letter on each line', 'f\nr\ne\ne', FREE],
+  ] as const) test(name, () => assert.deepEqual(cleanText(text), expected));
+});
+
 describe('what counts as a disguise', () => {
   for (const [text, disguised] of [
     ['fr\u200bee', true], ['frее', true], ['f r e e', true], ['f.r.e.e', true],
     ['Привет, как дела', false], ['Καλημέρα', false], ['안녕하세요', false], ['你好', false], ['مرحبا', false], ['שלום', false], ['สวัสดี', false], ['नमस्ते', false],
     ['👨‍👩‍👧 family', false], ['🏳️‍🌈', false], ['می‌خواهم', false], ['café naïve', false], ['U.S.A', false], ['a b c', false], ['I a m', false], ['x', false], ['', false], ['iPhone и MacBook', false], ['1 2 3 4 5', false],
+    ['a 10kΩ resistor', false], ['10µF', false], ['5μm', false], ['ΔH', false], ['πr^2', false], ['а в с е', false], ['α β ε ι', false], ['й ё', false],
   ] as const) test(`${JSON.stringify(text)} is ${disguised ? '' : 'not '}a disguise`, () => assert.equal(cleanText(text).disguised, disguised));
 });
 
 describe('other languages keep their letters', () => {
-  for (const text of ['привет как дела', 'καλημέρα', '你好世界', 'مرحبا', 'שלום']) test(text, () => assert.equal(clean(text), text));
+  for (const text of ['привет как дела', 'мой ёж', 'а в с е', 'καλημέρα', 'α β ε ι', 'नमस्ते', 'สวัสดี', '안녕하세요', '你好世界', 'مرحبا', 'שלום']) test(text, () => assert.equal(clean(text), text));
 });
 
 describe('any text at all', () => {
@@ -36,6 +53,13 @@ describe('any text at all', () => {
     assert.doesNotMatch(text, /\s\s|[\n\t\u00a0]/);
     assert.doesNotMatch(text, /[A-Z]|\p{Cf}/u);
     assert.deepEqual(cleanText(raw), { text, disguised });
+  }));
+  test('changes nothing when cleaned a second time', () => manyTimes(6000, random => {
+    const tricky = Array.from({ length: random.int(1, 25) }, () => random.pick([...'freE nItro ΝΜΗΖΥεοιеосёйμΩπı._-', ' ', '  ', '\n', '\u200b', '\u0301', 'İ'])).join('');
+    for (const raw of [tricky, random.text(80)]) {
+      const { text } = cleanText(raw);
+      assert.equal(clean(text), text, JSON.stringify(raw));
+    }
   }));
   test('hidden characters never change a word made of plain letters', () => manyTimes(1000, random => {
     const word = Array.from({ length: random.int(2, 12) }, () => random.pick([...'abcdefghijklmnopqrstuvwxyz'])).join('');

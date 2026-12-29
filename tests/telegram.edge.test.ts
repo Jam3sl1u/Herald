@@ -121,3 +121,39 @@ test('unusual channel names and many channels fit in one message', async t => {
   assert.equal(telegram.delivered.length, 1);
   assert.ok(telegram.delivered[0].length < 4096);
 });
+
+test('turning trial mode on drops the messages still waiting', async t => {
+  const world = await setup(t);
+  const { fake, bot, store, telegram, rides } = world;
+  telegram.limit.perMinute = 2;
+  for (let i = 0; i < 6; i++) fake.post(fake.member(`Raider${i}`), rides, HIGH);
+  await settled(fake, bot);
+  assert.equal(telegram.delivered.length, 2);
+  store.set('trial', true);
+  await world.minute(5);
+  store.set('trial', false);
+  await world.minute(5);
+  assert.equal(telegram.delivered.length, 2);
+});
+
+test('with a bad token, every alert says so within 3 minutes', async t => {
+  const world = await setup(t);
+  const { fake, bot, telegram, rides, staff } = world;
+  telegram.next.push(...Array.from({ length: 100 }, () => ({ status: 401 })));
+  for (let i = 0; i < 10; i++) fake.post(fake.member(`Raider${i}`), rides, HIGH);
+  await settled(fake, bot);
+  await world.minute(3);
+  assert.equal(alertsIn(fake, staff).filter(post => /couldn't be sent/.test(JSON.stringify(post.embeds))).length, 10);
+  assert.equal(telegram.received.length, 30, '3 tries each');
+});
+
+test('names the channel, not the title a member gave a thread', async t => {
+  const world = await setup(t);
+  const { fake, bot, sam, telegram, rides } = world;
+  const threads = [fake.thread(rides, 'Sam is awful'), fake.thread(rides, 'and so is Alex')];
+  await fake.delivered();
+  for (const thread of threads) fake.post(sam, thread, HIGH);
+  await settled(fake, bot);
+  assert.match(telegram.delivered[0], /in #rides\n/);
+  assert.doesNotMatch(telegram.delivered[0], /awful|Alex/);
+});

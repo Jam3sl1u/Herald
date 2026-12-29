@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test, type TestContext } from 'node:test';
 import { until } from './fake-discord.js';
+import { fakeTelegram } from './fake-telegram.js';
 import { alertsIn, flag, settled, watchedServer } from './harness.js';
 import { Random } from './random.js';
 
@@ -141,4 +142,67 @@ test('any order of claims, hand-backs and minutes pings at most once, and never 
       else assert.equal(pings().length, 1, `[seed ${seed}] minute ${minute}`);
     }
   }
+});
+
+test('Telegram never says nobody has it while someone does, and still hears when they hand it back', async t => {
+  const telegram = await fakeTelegram(t);
+  const { sam, helper, rides, at, ...world } = await setup(t, 1, { telegram: telegram.config, expectErrors: true });
+  const { post } = await flag(world, sam, rides, HIGH);
+  telegram.next.push({ status: 500 });
+  await at(10 * MINUTE);
+  await world.fake.click(helper, post, MINE);
+  for (const minute of [11, 12, 20]) await at(minute * MINUTE);
+  const late = () => telegram.delivered.filter(text => /nobody has taken/i.test(text)).length;
+  assert.equal(late(), 0);
+  await world.fake.click(helper, post, BACK);
+  for (const minute of [21, 22]) await at(minute * MINUTE);
+  assert.equal(late(), 1);
+});
+
+for (const claimed of [false, true]) {
+  test(`trial mode clears a ping that is still waiting${claimed ? ', also while someone has the alert' : ''}`, async t => {
+    const { sam, helper, rides, at, pings, ...world } = await setup(t, 1, { expectErrors: true });
+    const { fake, store } = world;
+    const { post } = await flag(world, sam, rides, HIGH);
+    fake.fail('POST', /messages/, 403, 50013);
+    await at(10 * MINUTE);
+    if (claimed) await fake.click(helper, post, MINE);
+    store.set('trial', true);
+    await at(11 * MINUTE);
+    fake.recover();
+    store.set('trial', false);
+    if (claimed) await fake.click(helper, post, BACK);
+    for (const minute of [12, 13]) await at(minute * MINUTE);
+    assert.equal(pings().length, 0);
+  });
+}
+
+test('a replaced staff channel gets the alert and the ping', async t => {
+  const { sam, rides, at, people, ...world } = await setup(t);
+  const { fake, store, staff, staffRole } = world;
+  await flag(world, sam, rides, HIGH);
+  const replacement = fake.channel('new-staff');
+  await fake.delivered();
+  fake.deleteChannel(staff);
+  store.set('staffChannelId', replacement);
+  for (const minute of [10, 11, 12]) await at(minute * MINUTE);
+  const [alert, ping, ...rest] = fake.messagesIn(replacement);
+  assert.equal(rest.length, 0);
+  assert.match(alert.embeds[0].title, /HIGH/);
+  assert.doesNotMatch(alert.content ?? '', new RegExp(staffRole), 'only the admins are pinged');
+  assert.ok(people.every(person => ping.content.includes(`<@${person.id}>`)));
+  assert.equal(ping.message_reference?.message_id, alert.id);
+});
+
+test('with the staff channel gone and no new one yet, keeps trying', async t => {
+  const { sam, rides, at, ...world } = await setup(t, 2, { expectErrors: true });
+  const { fake, store, staff } = world;
+  await flag(world, sam, rides, HIGH);
+  fake.deleteChannel(staff);
+  for (const minute of [10, 11]) await at(minute * MINUTE);
+  const replacement = fake.channel('new-staff');
+  await fake.delivered();
+  store.set('staffChannelId', replacement);
+  await at(12 * MINUTE);
+  assert.equal(fake.messagesIn(replacement).length, 2);
 });

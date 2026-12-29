@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe, test, type TestContext } from 'node:test';
 import { GUILD_ID, labels, until } from './fake-discord.js';
 import { alertsIn, flag, settled, watchedServer } from './harness.js';
 import { Random } from './random.js';
@@ -129,4 +129,91 @@ describe('messages that disappear by themselves', () => {
     await settled(fake, bot);
     assert.ok(store.copies(1)[0].removedAt);
   });
+});
+
+describe('when one copy is gone and Herald can\'t delete the other', () => {
+  const start = async (t: TestContext) => {
+    const world = await watchedServer(t, { expectErrors: true });
+    const { fake, bot, sam, rides, drivers, staff } = world;
+    const [gone] = [rides, drivers].map(channel => fake.post(sam, channel, HIGH));
+    await settled(fake, bot);
+    fake.remove(gone);
+    await settled(fake, bot);
+    return { ...world, post: alertsIn(fake, staff)[0] };
+  };
+  test('nobody is warned, and staff can try again', async t => {
+    const { fake, bot, store, sam, helper, post } = await start(t);
+    fake.fail('DELETE', /messages/, 403, 50013);
+    await fake.click(helper, (await fake.click(helper, post, ACTION)).followUps[0], YES);
+    await settled(fake, bot);
+    assert.equal(store.alert(1)!.status, 'open');
+    assert.equal(sam.dms.length, 0);
+    assert.ok(labels(post).includes(ACTION));
+    fake.recover();
+    await fake.click(helper, (await fake.click(helper, post, ACTION)).followUps[0], YES);
+    await settled(fake, bot);
+    assert.equal(store.alert(1)!.status, 'deleted');
+    assert.equal(sam.dms.length, 1);
+  });
+});
+
+test('right-clicking a low-risk message leaves staff a record, and pings nobody', async t => {
+  const { fake, bot, store, sam, helper, rides, staff } = await watchedServer(t);
+  const id = fake.post(sam, rides, 'https://bit.ly/3xyz');
+  await settled(fake, bot);
+  assert.equal(store.alert(1)!.level, 'low');
+  const ask = await fake.menuAction(helper, id, ACTION);
+  await settled(fake, bot);
+  assert.equal(alertsIn(fake, staff).length, 0, 'nothing changes before they confirm');
+  await fake.click(helper, ask, YES);
+  await settled(fake, bot);
+  const [post] = alertsIn(fake, staff);
+  assert.match(about(post), new RegExp(`Flagged by <@${helper.id}>`));
+  assert.match(about(post), /deleted/);
+  assert.equal(post.content ?? '', '');
+  assert.equal(sam.dms.length, 1);
+});
+
+describe('copies deleted before their alert exists', () => {
+  const TEXT = 'see everyone at the retreat this weekend';
+  test('still count as repeats, but are not shown as still there', async t => {
+    const { fake, bot, store, sam, rides, staff } = await watchedServer(t);
+    fake.remove(fake.post(sam, rides, TEXT));
+    const rest = [fake.post(sam, rides, TEXT), fake.post(sam, rides, TEXT)];
+    await settled(fake, bot);
+    assert.deepEqual(store.copies(1).map(copy => Boolean(copy.removedAt)), [true, false, false]);
+    fake.remove(...rest);
+    await settled(fake, bot);
+    assert.ok(labels(alertsIn(fake, staff)[0]).includes('Send warning'));
+  });
+  test('and so are copies in a channel or thread that was deleted', async t => {
+    const { fake, bot, store, sam, rides, drivers } = await watchedServer(t);
+    const thread = fake.thread(rides, 'plans');
+    await until(() => bot.client.channels.cache.has(thread), 'the thread');
+    fake.post(sam, thread, TEXT);
+    fake.post(sam, drivers, TEXT);
+    await settled(fake, bot);
+    fake.dispatch('THREAD_DELETE', { id: thread, guild_id: GUILD_ID, parent_id: rides, type: 11 });
+    fake.deleteChannel(drivers);
+    fake.post(sam, rides, TEXT);
+    await settled(fake, bot);
+    assert.deepEqual(store.copies(1).map(copy => Boolean(copy.removedAt)), [true, true, false]);
+  });
+});
+
+test('notices deletions in a thread that discord.js no longer remembers', async t => {
+  for (const how of ['one', 'many', 'thread']) {
+    const { fake, bot, store, sam, rides } = await watchedServer(t);
+    const thread = fake.thread(rides, 'an old plan');
+    const ids = [fake.post(sam, thread, HIGH), fake.post(sam, thread, HIGH)];
+    await settled(fake, bot);
+    // It forgets archived threads after 4 hours.
+    bot.client.channels.cache.delete(thread);
+    bot.client.guilds.cache.get(GUILD_ID)!.channels.cache.delete(thread);
+    if (how === 'one') ids.forEach(id => fake.remove(id));
+    if (how === 'many') fake.remove(...ids);
+    if (how === 'thread') fake.dispatch('THREAD_DELETE', { id: thread, guild_id: GUILD_ID, parent_id: rides, type: 11 });
+    await settled(fake, bot);
+    assert.ok(store.copies(1).every(copy => copy.removedAt), how);
+  }
 });

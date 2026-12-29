@@ -101,3 +101,13 @@ describe('points', () => {
     for (const rule of rules) assert.equal(store.rules().points[rule], 7);
   });
 });
+
+test('an emoji entry, flags included, is found next to a word', async t => {
+  for (const emoji of ['🔪', '🏴‍☠️', '🇦🇶']) {
+    const { fake, bot, sam, rides, staff, words } = await setup(t);
+    assert.match((await words('add', 'harmful', emoji, 'high')).text, /added/i, emoji);
+    fake.post(sam, rides, `watch out${emoji}ok`);
+    await settled(fake, bot);
+    assert.equal(alertsIn(fake, staff).length, 1, emoji);
+  }
+});
