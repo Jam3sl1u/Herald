@@ -37,10 +37,14 @@ export class Watcher {
   /** Notes messages that were deleted. In the same line, so a deletion can't overtake its message. */
   removed(messageIds: string[]) {
     this.enqueue(() => {
+      for (const id of messageIds) this.repeats.removed(id, this.now());
       const changed = new Set(messageIds.map(id => this.store.markRemoved(id, this.now())));
       for (const id of changed) if (id !== null) void this.alerts.sync(id);
     });
   }
+
+  /** Notes that a channel or thread was deleted, with everything in it. */
+  channelRemoved(channelId: string) { this.enqueue(() => this.removed([...new Set([...this.store.messagesIn(channelId), ...this.repeats.messagesIn(channelId)])])); }
 
   /** Records a message that staff picked themselves. Returns null if it already has an alert. */
   flagByHand(message: Message, member: GuildMember | null, by: string): Alert | null {

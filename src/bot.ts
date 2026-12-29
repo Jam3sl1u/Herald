@@ -1,4 +1,7 @@
-import { Client, Events, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type Interaction } from 'discord.js';
+import {
+  Client, Events, GatewayDispatchEvents, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type GatewayMessageDeleteBulkDispatchData, type GatewayMessageDeleteDispatchData,
+  type GatewayThreadDeleteDispatchData, type Interaction,
+} from 'discord.js';
 import { Actions } from './actions.js';
 import { Alerts } from './alerts.js';
 import { COMMANDS, Commands } from './commands.js';
@@ -42,12 +45,13 @@ export class Bot {
       const work = this.interact(interaction).finally(() => this.handling.delete(work));
       this.handling.add(work);
     });
-    client.on(Events.MessageDelete, message => this.watcher.removed([message.id]));
-    client.on(Events.MessageBulkDelete, messages => this.watcher.removed([...messages.keys()]));
-    client.on(Events.ThreadDelete, thread => this.watcher.removed(store.messagesIn(thread.id)));
+    // Straight from Discord, because discord.js skips these for archived threads it no longer remembers.
+    client.ws.on(GatewayDispatchEvents.MessageDelete, (message: GatewayMessageDeleteDispatchData) => this.watcher.removed([message.id]));
+    client.ws.on(GatewayDispatchEvents.MessageDeleteBulk, (messages: GatewayMessageDeleteBulkDispatchData) => this.watcher.removed(messages.ids));
+    client.ws.on(GatewayDispatchEvents.ThreadDelete, (thread: GatewayThreadDeleteDispatchData) => this.watcher.channelRemoved(thread.id));
     client.on(Events.ChannelDelete, channel => {
       store.unwatch([channel.id]);
-      this.watcher.removed(store.messagesIn(channel.id));
+      this.watcher.channelRemoved(channel.id);
     });
   }
 

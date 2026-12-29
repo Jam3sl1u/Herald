@@ -138,24 +138,30 @@ export class Actions {
     if (warnOnly && this.store.copies(alert.id).some(copy => !copy.removedAt)) return this.close(click, 'They posted it again, so nothing was sent. Please check the alert.');
     // Nothing may wait between this check and marking the alert, so only one person can get through.
     if (!this.mayDelete(alert, click.user.id) || !this.store.markDeleted(alert.id, click.user.id, this.now())) return this.close(click, this.whyNot(alert.id, click.user.id));
+    // A low alert has no post, so right-clicking its message counts as picking it by hand.
+    this.store.flagByHand(alert.id, click.user.id);
     await this.close(click, 'Working on it…');
+    let deleted = 0, left = 0;
     for (const copy of this.store.copies(alert.id).filter(copy => !copy.removedAt)) {
       try {
         await this.client.rest.delete(Routes.channelMessage(copy.channelId, copy.messageId));
+        deleted++;
       } catch (error) {
         if (!isGone(error)) {
           log.error(`Deleting a copy for alert ${alert.id}`, error);
+          left++;
           continue;
         }
       }
       this.store.markRemoved(copy.messageId, this.now());
     }
 
-    const removed = this.store.copies(alert.id).filter(copy => copy.removedAt);
-    if (!removed.length) {
+    // With nothing left to delete, they still get the warning.
+    if (left && !deleted) {
       this.store.undoDelete(alert.id);
       await this.close(click, 'Herald couldn\'t delete anything, so no warning was sent. Check its permissions with `/herald status`, then try again.');
     } else {
+      const removed = this.store.copies(alert.id).filter(copy => copy.removedAt);
       const channels = [...new Set(removed.map(copy => this.alerts.channelName(copy.channelId)))];
       this.store.setWarning(alert.id, await sendWarning(this.client, alert, warningText(alert, click.guild.name, channels)));
       await this.close(click, 'Done. The result is on the alert.');
