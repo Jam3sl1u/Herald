@@ -168,7 +168,7 @@ export class Store {
   }
   synced(id: number, announced: Level, changed = false) { this.run('UPDATE alerts SET pinged_level = ?, dirty = ? WHERE id = ?', announced, changed ? 1 : 0, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
-  unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
+  unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL, dirty = 1 WHERE id = ?', id); }
 
   // Backup ping
 
@@ -180,6 +180,9 @@ export class Store {
   backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
   /** Also used in trial mode, so that ending the trial doesn't ping about old alerts. */
   backupPinged(id: number, now: number) { this.run('UPDATE alerts SET escalated_at = coalesce(escalated_at, ?), backup_pinged_at = ? WHERE id = ?', now, now, id); }
+
+  /** Forgets every ping still waiting, so that ending the trial doesn't send them. */
+  clearBackupPings(now: number) { this.run('UPDATE alerts SET backup_pinged_at = ? WHERE escalated_at IS NOT NULL AND backup_pinged_at IS NULL', now); }
 
   // Telegram
 

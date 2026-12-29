@@ -90,15 +90,12 @@ export class Alerts {
 
   /** Pings the admin list, and tells Telegram, about high alerts nobody took within 10 minutes. */
   async backupPings() {
-    const trial = this.store.get('trial');
-    for (const id of this.store.escalate(this.now() - BACKUP_AFTER_MS, this.now())) {
-      if (trial) this.store.backupPinged(id, this.now());
-      else if (this.telegram) {
-        this.store.queueTelegram(id, this.now());
-        void this.sendTelegram(id);
-      }
+    const late = this.store.escalate(this.now() - BACKUP_AFTER_MS, this.now());
+    if (this.store.get('trial')) return this.store.clearBackupPings(this.now());
+    for (const id of this.telegram ? late : []) {
+      this.store.queueTelegram(id, this.now());
+      void this.sendTelegram(id);
     }
-    if (trial) return;
     const due = this.store.backupPingsDue();
     if (!due.length) return;
     const admins = await this.presentAdmins();
@@ -120,6 +117,19 @@ export class Alerts {
   }
 
   private async backupPing(id: number, users: string[]) {
+    try {
+      await this.sendBackupPing(id, users);
+    } catch (error) {
+      if (!isGone(error)) throw error;
+      // Staff replaced the channel. Post the alert in the new one, so the ping has something to point at.
+      this.forgetPost(this.store.alert(id)!);
+      const problem = await this.post(id);
+      if (problem) throw problem;
+      await this.sendBackupPing(id, users);
+    }
+  }
+
+  private async sendBackupPing(id: number, users: string[]) {
     // Another round may have done it while this one waited its turn.
     if (!this.store.backupPingsDue().includes(id)) return;
     const alert = this.store.alert(id)!;
@@ -173,8 +183,7 @@ export class Alerts {
         return this.store.synced(id, alert.level, this.changedSince(id, sent));
       } catch (error) {
         if (!isGone(error)) throw error;
-        this.deleted.set(id, alert.staffMessageId);
-        this.store.unpost(id);
+        this.forgetPost(alert);
         // The alert may have changed while Discord was answering, so start over.
         return this.write(id);
       }
@@ -185,6 +194,11 @@ export class Alerts {
     const sent = this.render(alert);
     const post = await channel.send({ ...sent, content: mentions || undefined, allowedMentions, nonce: `${id}-${this.deleted.get(id)?.slice(-16) ?? 'new'}`, enforceNonce: true });
     this.store.posted(id, channel.id, post.id, alert.level, this.changedSince(id, sent));
+  }
+
+  private forgetPost({ id, staffMessageId }: Alert) {
+    if (staffMessageId) this.deleted.set(id, staffMessageId);
+    this.store.unpost(id);
   }
 
   /** True when the alert changed while Discord was answering, so its post is already out of date. */
@@ -200,6 +214,8 @@ export class Alerts {
       const alert = this.store.alert(id);
       if (!this.telegram || alert?.telegram !== 'pending' || alert.telegramNextAt! > this.now()) return;
       if (alert.status === 'deleted' || this.store.get('trial')) return this.store.dropTelegram(id);
+      // Someone has it. If they hand it back, Telegram still hears that nobody does.
+      if (alert.status === 'claimed' && alert.escalatedAt) return;
       if (this.telegramOpensAt > this.now()) { working = false; return; }
       const failure = await this.telegram.send(this.telegramText(alert));
       // A refusal, such as a bad token, is quick and may be different for the next message.
