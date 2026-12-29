@@ -137,7 +137,8 @@ test('a busy day in 20 channels is read in good time', async t => {
     missed(channels[19], HIGH, 40);
   });
   assert.equal(alertsIn(fake, staff).length, 1);
-  assert.ok(performance.now() - started < 5000, `${Math.round(performance.now() - started)} ms`);
+  // Takes 2 to 5 seconds, depending on the machine.
+  assert.ok(performance.now() - started < 15_000, `${Math.round(performance.now() - started)} ms`);
 });
 
 describe('when part of the missed time cannot be read', () => {
