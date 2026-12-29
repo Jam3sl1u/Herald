@@ -45,6 +45,7 @@ export class Bot {
     const guild = this.client.guilds.cache.get(this.config.guildId);
     if (!guild) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
     await guild.commands.set(COMMANDS);
+    if (this.stopping) return;
     this.jobs.start();
     log.info('Herald is ready.');
   }

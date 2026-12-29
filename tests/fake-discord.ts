@@ -240,6 +240,15 @@ export class FakeDiscord {
     return message.id;
   }
 
+  /** Posts in a forum. Discord gives the first message the same ID as its thread. */
+  forumPost(member: Member, forumId: string, title: string, content: string) {
+    const id = this.thread(forumId, title);
+    const message = { ...this.build(member, id, content, {}), id };
+    this.messages.set(id, new Map([[id, message]]));
+    this.dispatch('MESSAGE_CREATE', this.live(message));
+    return id;
+  }
+
   // Commands, buttons and menus
 
   /** Runs a slash command, checking its options against what Herald registered. */
