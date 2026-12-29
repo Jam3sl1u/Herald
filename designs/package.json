@@ -12,11 +12,11 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/rules.test.ts",
     "test:pages": "node tests/pages.ts",
-    "shots": "node tests/shots.ts"
+    "shots": "node tests/shots.ts",
+    "previews": "node tests/previews.ts"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^6.0.1",
-    "@fontsource-variable/familjen-grotesk": "^6.0.1",
     "@fontsource-variable/gabarito": "^6.0.0",
     "@fontsource-variable/geologica": "^6.0.1",
     "@fontsource-variable/grenze-gotisch": "^6.0.1",
@@ -25,7 +25,6 @@
     "@fontsource-variable/sofia-sans": "^6.0.0",
     "@fontsource-variable/special-gothic": "^6.0.0",
     "@fontsource-variable/texturina": "^6.0.1",
-    "@fontsource-variable/tilt-neon": "^6.0.1",
     "@fontsource/grenze": "^6.0.1",
     "@fontsource/special-gothic-expanded-one": "^6.0.0",
     "gsap": "^3.15.1",
