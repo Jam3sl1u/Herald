@@ -1,0 +1,96 @@
+@import '@fontsource-variable/geologica/full.css';
+@import '../kit/base.css';
+
+:root { --niche: #250a1f; --pale: #ffe2d3; --gold: #ffc65c; --gutter: clamp(16px, 3.2vw, 56px); --r: 420px; }
+body { background: var(--niche); color: var(--pale); font: 380 1.125rem/1.5 'Geologica Variable', system-ui, sans-serif; }
+main { position: relative; overflow: clip; }
+main > :not(canvas, #tag) { position: relative; z-index: 1; }
+#wall { position: absolute; left: 0; top: 0; width: 100%; height: 100lvh; pointer-events: none; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+
+h1, h2 { line-height: .94; letter-spacing: -.055em; font-weight: 640; text-wrap: balance; }
+h1 { font-size: clamp(3.4rem, 8.7vw, 9.6rem); }
+h2 { font-size: clamp(2.5rem, 5vw, 5.4rem); }
+h3 { font-size: 1.25rem; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; }
+/* Letters are soft in the dark, and turn sharp where the lantern falls. */
+.cut * { font-variation-settings: 'SHRP' var(--cut, 0); }
+
+.top { display: flex; justify-content: space-between; align-items: center; padding: 20px var(--gutter); }
+.top a { text-decoration: none; }
+.top nav { display: flex; gap: clamp(16px, 2.6vw, 40px); }
+.top nav a:hover { color: var(--gold); }
+.name { font-size: 1.6rem; font-weight: 750; letter-spacing: -.05em; font-variation-settings: 'SHRP' 100; }
+
+section { padding: 0 var(--gutter); }
+.niche { padding: clamp(26px, 3.4vw, 56px); width: fit-content; }
+.niche > p, .niche > div > p { max-width: 33rem; margin-top: 1.4rem; }
+.hero { padding-top: 11vh; min-height: 100svh; }
+.hero .niche { width: min(100%, 64rem); margin-left: calc(var(--gutter) * -1); padding-left: var(--gutter); }
+section + section { margin-top: clamp(260px, 44vh, 460px); }
+.end { margin-left: auto; width: min(100%, 44rem); margin-right: calc(var(--gutter) * -1); padding-right: calc(var(--gutter) + 12px); }
+.wide { width: auto; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); }
+.lede { display: flex; justify-content: space-between; align-items: end; gap: 32px; margin-top: 2.2rem; }
+.lede p { max-width: 31rem; font-size: 1.25rem; }
+.cta { display: inline-block; flex: none; padding: .95rem 1.6rem 1rem; background: var(--gold); color: #2a0a20; font-weight: 650; text-decoration: none; border-radius: 3px; transition: background .2s; }
+.cta:hover { background: #fff1d6; }
+
+#tag { position: absolute; left: 0; top: 0; z-index: 2; max-width: 21rem; padding: .6rem .9rem .7rem; background: var(--pale); color: #2a0a20; font-size: 1rem; line-height: 1.3; border-radius: 3px; pointer-events: none; opacity: 0; transition: opacity .2s; }
+#tag b { display: block; font-weight: 700; }
+#tag.on { opacity: 1; }
+
+.signs { display: grid; margin-top: 1.8rem; }
+.signs div { display: flex; justify-content: space-between; gap: 1rem; padding: .62rem 0; border-top: 1.5px solid #ffe2d338; }
+.signs dd { font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+.try { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 90px); align-items: end; }
+[data-tester] { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 2rem; }
+.field { display: grid; gap: 6px; align-content: start; }
+.field.text, .samples { grid-column: 1 / -1; }
+.field label { font-weight: 600; }
+textarea, select { width: 100%; min-height: 54px; padding: .8rem 1rem; background-color: #14040f; border: 1.5px solid #ffe2d38c; border-radius: 3px; color: #fff3ea; font-size: 1.0625rem; }
+textarea { height: 92px; resize: vertical; }
+.samples { display: flex; flex-wrap: wrap; gap: 8px; }
+.samples button { min-height: 44px; padding: .4rem 1rem .5rem; background: none; border: 1.5px solid #ffe2d38c; border-radius: 3px; }
+.samples button:hover { border-color: var(--gold); color: var(--gold); }
+.samples button[aria-pressed='true'] { background: var(--pale); color: #2a0a20; border-color: var(--pale); }
+.result { min-height: 5.2rem; font-size: 1.1875rem; }
+.result b { font-weight: 700; }
+
+/* Slots hold tiles carved in 3D. Their words are here too, for screen readers and for browsers without WebGL. */
+.slot p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#own { aspect-ratio: 1.75; }
+.levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 48px); margin-top: 3rem; }
+.levels .slot { aspect-ratio: 1.6; margin-bottom: 1.5rem; }
+.levels li > p { margin-top: .4rem; max-width: 24rem; }
+.no-webgl .slot { background: #6b1f47; border-radius: 4px; display: grid; place-items: center; padding: 20px; }
+.no-webgl .slot p { position: static; width: auto; height: auto; clip-path: none; font-size: 1.4rem; font-weight: 600; color: var(--gold); }
+
+.alert { margin-top: 2rem; display: grid; gap: .8rem; }
+.alert .slot { height: clamp(190px, 17vw, 250px); }
+[data-actions] { display: flex; flex-wrap: wrap; gap: 10px; }
+[data-actions] button { min-height: 52px; padding: .5rem 1.3rem .6rem; border: 1.5px solid var(--pale); border-radius: 3px; background: none; font-weight: 650; }
+[data-actions] .main { background: var(--gold); border-color: var(--gold); color: #2a0a20; }
+[data-actions] button:hover { background: var(--pale); border-color: var(--pale); color: #2a0a20; }
+
+/* The last niche is a window, with morning outside. */
+.last { padding-bottom: clamp(90px, 12vh, 140px); }
+.window { padding: clamp(30px, 5vw, 88px); min-height: 78svh; display: grid; align-content: space-between; gap: 3rem; color: #37102c; background: radial-gradient(90% 90% at 74% 108%, #fff4da 0 9%, #ffd59f 30%, #0000 72%), linear-gradient(#b9a3e3, #f3a7b4 58%, #ffc6a2); box-shadow: inset 0 26px 34px -22px #4a1440b0, inset 22px 0 30px -24px #4a144090; }
+.window h2 { font-size: clamp(3rem, 8.4vw, 9.4rem); font-variation-settings: 'SHRP' 100; }
+.window > div { display: grid; grid-template-columns: repeat(2, minmax(0, 28rem)) 1fr; gap: 24px 4vw; align-items: end; font-weight: 430; }
+.window .cta { justify-self: end; background: #37102c; color: #fff; }
+.window .cta:hover { background: #7a1f4c; }
+.window :focus-visible { outline-color: #37102c; }
+
+@media (max-width: 760px) {
+  .top nav a:not(:last-child) { display: none; }
+  h1 { font-size: 16.4vw; }
+  .hero { padding-top: 26vh; }
+  .hero .niche { padding-right: var(--gutter); }
+  .lede, .window > div { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; justify-items: start; }
+  .window .cta { justify-self: start; }
+  .niche, .end { width: auto; margin-inline: calc(var(--gutter) * -1); padding: 30px var(--gutter); }
+  .try, .levels { grid-template-columns: minmax(0, 1fr); }
+  .levels { gap: 40px; }
+  .window { padding: 30px 20px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
