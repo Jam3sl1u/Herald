@@ -6,7 +6,7 @@ import { REPEAT_WINDOW_MS, RepeatTracker } from './repeats.js';
 import { isHigher, score } from './score.js';
 import type { Store } from './store.js';
 
-/** Checks messages in watched channels, one at a time, and turns risky ones into alerts. */
+/** Checks messages in watched channels, in the order they arrive, and turns risky ones into alerts. */
 export class Watcher {
   private readonly repeats = new RepeatTracker();
   private queue = Promise.resolve();
@@ -34,7 +34,9 @@ export class Watcher {
     if (edited && !message.editedTimestamp) return;
     if (!this.watches(message)) return;
     const sources = [message, ...message.messageSnapshots.values()];
-    const text = sources.map(source => source.content).filter(Boolean).join('\n');
+    // A forum post's first message has the same ID as its thread. People read the title too.
+    const title = message.channel.isThread() && message.id === message.channelId ? message.channel.name : '';
+    const text = [title, ...sources.map(source => source.content)].filter(Boolean).join('\n');
     const files = sources.flatMap(source => [...source.attachments.values()]);
     if (!text && !files.length) return;
 

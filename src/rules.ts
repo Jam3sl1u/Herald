@@ -57,12 +57,12 @@ const PRICEY = 'macbook|iphone|ipad|ps5|playstation|xbox|airpods|laptop|camera|(
 
 /** Wording for each rule. Patterns run on cleaned, lowercase text with safe phrases removed. */
 export const PATTERNS = {
-  safe: /\bfree (?:food|dinner|lunch|breakfast|pizza|boba|coffee|snacks?|rides?|parking|admission|entry|seats?|time)\b|\bfeel free\b|\b(?:are|r) (?:you|u|we|yall|y'all) free\b|\bfree (?:on|this|tonight|tomorrow|after|at|to(?! (?:an? )?(?:good|loving|new) home| (?:who|any)))\b|\bfree in christ\b/g,
-  giveaway: new RegExp(`\\bgiving (?:it |them |this |these )?(?:away|out)\\b|\\bgive ?away\\b|\\bfor free\\b|\\bfree\\b.*\\b(?:${PRICEY})\\b|\\b(?:${PRICEY})s? (?:is |are |all |totally |completely )?free\\b`),
-  pricey: new RegExp(`\\b(?:${PRICEY})\\b`),
+  safe: /\bfree (?:food|dinner|lunch|breakfast|pizza|boba|coffee|snacks?|rides?|parking|admission|entry|seats?|time)\b|\bfeel free\b|\b(?:are|r) (?:you|u|we|yall|y'all) free\b|(?<!\bfor )\bfree (?:on|this|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|after|at|to(?! (?:an? )?(?:good|loving|new) home| (?:who|any)))\b|\bfree in christ\b/g,
+  giveaway: new RegExp(`\\bgiving (?:it |them |this |these )?(?:away|out)\\b|\\bgive ?away\\b|\\bfor free\\b|\\bfree\\b.*\\b(?:${PRICEY})s?\\b|\\b(?:${PRICEY})s? (?:is |are |all |totally |completely )?free\\b`),
+  pricey: new RegExp(`\\b(?:${PRICEY})s?\\b`),
   selling: /\bselling\b|\bfor sale\b|\bwts\b|\$ ?\d+ ?(?:obo|each)\b|\bbuy my\b/,
   money: /\bgift ?cards?\b|\bcrypto|\bbitcoin\b|\bbtc\b|\binvest(?:ing|ments?|ors?)?\b|\bcash ?app\b|\$ ?\d[\d,]* ?(?:\/|per|an?|every) ?(?:day|week|wk|hr|hour|month)\b|\bdouble your\b|\bpassive income\b|\b(?:instant|quick|fast|personal|need a) loans?\b|\bloans? (?:available|approved|offer)/,
-  offPlatform: /\bwhats ?app\b|\btelegram\b|\btext me\b|\bcall me\b|\b(?:your|ur) (?:phone )?number\b|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b|\b[\w.+-]{1,64}@[\w-]{1,63}\.\w{2,}/,
+  offPlatform: /\bwhats ?app\b|\btelegram\b|\btext me\b|\bcall me\b|\b(?:your|ur) (?:phone )?number\b|(?:\b\d{3}[-. ]|\(\d{3}\) ?)\d{3}[-. ]\d{4}\b|\b[\w.+-]{1,64}@[\w-]{1,63}\.\w{2,}/,
   asksDm: /\bdm\b|\b(?:message|inbox|pm) me\b/,
   pressure: /\bfirst come\b|\bfirst \d+\b|\bhurry\b|\bonly today\b|\btoday only\b|\blimited\b|\basap\b|\blast chance\b/,
 };

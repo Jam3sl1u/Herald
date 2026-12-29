@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
-import { until } from './fake-discord.js';
+import { describe, test, type TestContext } from 'node:test';
+import { ChannelType } from 'discord.js';
+import { Bot, createClient } from '../src/bot.js';
+import { Store } from '../src/store.js';
+import { FakeDiscord, GUILD_ID, until } from './fake-discord.js';
 import { watchedServer } from './harness.js';
 import { Random } from './random.js';
 
@@ -123,4 +126,52 @@ describe('unusual messages', () => {
     world.fake.post(world.sam, world.rides, HIGH);
     assert.equal((await waitForAlerts(world, 1))[0].content.split(' ').length, 50);
   });
+});
+
+describe('forum posts', () => {
+  const forum = async (t: TestContext) => {
+    const world = await watchedServer(t);
+    const id = world.fake.channel('marketplace', { type: ChannelType.GuildForum });
+    world.store.watch([id]);
+    return { ...world, forum: id };
+  };
+  test('a risky title counts, and staff can see it', async t => {
+    const world = await forum(t);
+    world.fake.forumPost(world.sam, world.forum, 'Free MacBook, DM me your number', 'hurry');
+    const [alert] = await waitForAlerts(world, 1);
+    assert.match(alert.embeds[0].description, /Free MacBook, DM me your number\nhurry/);
+  });
+  test('replies do not repeat the title', async t => {
+    const world = await forum(t);
+    const id = world.fake.forumPost(world.sam, world.forum, 'Free MacBook, DM me your number', '');
+    await waitForAlerts(world, 1);
+    world.fake.post(world.helper, id, 'is this real?');
+    world.fake.post(world.helper, id, HIGH);
+    assert.equal((await waitForAlerts(world, 2)).length, 2);
+    assert.doesNotMatch((await waitForAlerts(world, 2))[1].embeds[0].description, /MacBook/);
+  });
+  test('the name of an ordinary thread does not count', async t => {
+    const world = await watchedServer(t);
+    const id = world.fake.thread(world.rides, 'Free MacBook, DM me your number');
+    world.fake.post(world.sam, id, 'see you there');
+    world.fake.post(world.sam, id, HIGH);
+    assert.equal((await waitForAlerts(world, 1)).length, 1);
+  });
+});
+
+test('stopping while Herald is still starting never runs the once-a-minute work', async t => {
+  t.mock.method(console, 'log', () => undefined);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const errors = t.mock.method(console, 'error', () => undefined);
+  const fake = await FakeDiscord.start();
+  t.after(() => fake.stop());
+  fake.limit('PUT', /commands/, 0, 0.3);
+  const bot = new Bot({ token: 'token', guildId: GUILD_ID, dbPath: ':memory:', telegram: null }, createClient(fake.options), new Store(':memory:'));
+  const starting = bot.start().catch(() => undefined);
+  await until(() => fake.requests.length && fake.identifies.length, 'sign-in');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  await Promise.all([bot.stop(), starting]);
+  t.mock.timers.tick(120_000);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(errors.mock.calls.map(call => String(call.arguments[0])).filter(line => !line.includes('ExperimentalWarning')), []);
 });
