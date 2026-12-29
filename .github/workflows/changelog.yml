@@ -1,0 +1,36 @@
+name: Changelog
+
+on:
+  push:
+    branches: [main]
+  # Run it by hand after renaming a merged pull request.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: changelog
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.4.0
+        with:
+          node-version: 22.14.0
+      # Its push starts no other workflow, because GitHub ignores pushes made with this token.
+      - run: node --experimental-strip-types scripts/changelog.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GIT_AUTHOR_NAME: James Liu
+          GIT_AUTHOR_EMAIL: 107338276+Jam3sl1u@users.noreply.github.com
+          GIT_COMMITTER_NAME: James Liu
+          GIT_COMMITTER_EMAIL: 107338276+Jam3sl1u@users.noreply.github.com

@@ -26,6 +26,18 @@ test('signs in, reports ready and stops cleanly on Ctrl+C', async t => {
   assert.ok(!run.output.includes('super-secret-token'));
 });
 
+test('stops promptly even while Discord is unreachable', async t => {
+  const fake = await FakeDiscord.start();
+  const run = start('tests/run-fake.ts', [fake.options.rest.api], env);
+  t.after(() => run.child.kill('SIGKILL'));
+  await until(() => run.output.includes('Herald is ready'), 'ready message', 10_000);
+  await fake.stop();
+  await new Promise(resolve => setTimeout(resolve, 1_000));
+  run.child.kill('SIGTERM');
+  await until(() => run.code !== undefined, 'exit', 4_000);
+  assert.equal(run.code, 0);
+});
+
 test('stops with a clear message when a setting is missing', async () => {
   const run = start('src/index.ts', [], { ...env, DISCORD_BOT_TOKEN: '' });
   await until(() => run.code !== undefined, 'exit', 10_000);

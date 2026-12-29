@@ -25,3 +25,19 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  # Installs, crashes and updates Herald on this throwaway machine, against a stand-in Discord.
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.4.0
+        with:
+          node-version: 22.14.0
+          cache: npm
+      - run: shellcheck -x deploy/*.sh tests/deploy.sh
+      - run: npm ci
+      - run: sudo env CI=true PATH="$PATH" tests/deploy.sh
