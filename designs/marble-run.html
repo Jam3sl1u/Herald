@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Marble run</title>
+<meta name="description" content="Every Discord post is a marble. Herald's rules set its size, and the page sorts it.">
+<meta name="theme-color" content="#ffffff">
+<script type="module" src="/src/designs/marble-run.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+  <canvas id="marbles" aria-hidden="true"></canvas>
+  <header class="top"><a class="name" href="#main">Herald</a><nav><a href="#size">Sizes</a><a href="#drop">Drop one</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+
+  <section class="hero">
+    <h1><span class="plank right orange">Posts <span>roll in,</span></span> <span class="plank left black">scams <span>fall out</span></span></h1>
+    <div class="beside-left lede">
+      <p>Herald checks every post in the Discord channels you choose. Harmless ones roll on through. Risky ones drop out in front of your staff, and they decide what happens.</p>
+      <a class="cta" href="#setup">Set up Herald</a>
+    </div>
+  </section>
+
+  <section id="size" aria-labelledby="size-title">
+    <h2 id="size-title" class="plank right sky">Bigger risk, <span>bigger marble</span></h2>
+    <div class="beside-right">
+      <p class="intro">Fixed rules add points for what a post says, where its links go, and how many channels it turns up in. There is no AI, so the same post always makes the same marble.</p>
+      <ul class="sizes"></ul>
+    </div>
+  </section>
+
+  <section id="drop" aria-labelledby="drop-title">
+    <h2 id="drop-title" class="plank left yellow">Now drop <span>one yourself</span></h2>
+    <div class="beside-left try">
+      <div data-tester></div>
+      <div class="release"><button type="button" class="cta" id="release">Drop it</button><p class="result" aria-live="polite"></p></div>
+    </div>
+    <div class="rail" aria-hidden="true"><i class="seg"></i><i class="gap" data-gate="0"></i><i class="seg"></i><i class="gap" data-gate="1"></i><i class="seg"></i><i class="gap" data-gate="2"></i><i class="seg"></i></div>
+    <div class="bins" aria-hidden="true"><i class="bin" data-bin="0"></i><i class="bin" data-bin="1"></i><i class="bin" data-bin="2"></i><i class="bin" data-bin="3"></i></div>
+    <div class="levels">
+      <div class="how"><h3>Each marble drops through the first gap it fits</h3><p>Under 25 points falls straight through. Nothing is saved, and nobody hears about it.</p></div>
+      <div><h3>Low</h3><p>From 25 points. Listed once a day at 6 pm Pacific, and nobody is pinged.</p></div>
+      <div><h3>Medium</h3><p>From 45 points. Goes to your staff channel and pings the media team.</p></div>
+      <div><h3>High</h3><p>From 75 points. Pings staff and media, and goes to Telegram. After 10 minutes with no answer, it pings your admins.</p></div>
+    </div>
+  </section>
+
+  <section id="person" aria-labelledby="person-title">
+    <h2 id="person-title" class="plank right orange">Only you <span>open the hatch</span></h2>
+    <div class="beside-right hold">
+      <div class="alert">
+        <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+        <p class="said">Giving away my MacBook for free, dm me</p>
+        <p data-status></p>
+        <div data-actions></div>
+        <p class="fine">Herald never deletes a post by itself. Copies of the same post make one alert, and only one person can take it.</p>
+      </div>
+      <div class="tray" aria-hidden="true"><i class="hatch a"></i><i class="hatch b"></i></div>
+    </div>
+  </section>
+
+  <section id="setup" aria-labelledby="setup-title">
+    <h2 id="setup-title" class="plank left red">Set it rolling</h2>
+    <div class="beside-left last">
+      <p>Herald runs on one small Linux machine that you control. It starts in trial mode, posting alerts but pinging nobody. Flagged posts are deleted after 30 days, and the rest are never stored.</p>
+      <p>It can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment.</p>
+      <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>
