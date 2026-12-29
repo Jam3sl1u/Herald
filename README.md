@@ -54,3 +54,10 @@ npm run typecheck
 ```
 
 The tests use stand-ins for Discord and Telegram, so they need no tokens.
+
+## Changelog
+
+Every merged pull request is added here automatically, under its title.
+
+<!-- changelog:start -->
+<!-- changelog:end -->
