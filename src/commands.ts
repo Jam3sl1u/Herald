@@ -163,7 +163,7 @@ export class Commands {
       return imitatesOfficialSite(site) ? { problem: 'That site imitates Discord or Steam, so it can\'t be marked as good.' } : { value: site };
     }
     const value = cleanText(typed).text;
-    const usable = /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) && !/^[\p{L}\p{N}]$/u.test(value);
+    const usable = /[\p{L}\p{N}\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(value) && !/^[\p{L}\p{N}]$/u.test(value);
     return usable ? { value } : { problem: 'Use at least 2 letters or numbers, or an emoji.' };
   }
 

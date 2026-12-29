@@ -64,6 +64,8 @@ export type Settings = {
 };
 const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, summaryPages: [], lastCleanup: 0, lastSeenAt: null, lastTelegram: null };
 
+/** Stands before the newer text in an edited alert. */
+export const EDITED_TO = '\n\n[edited to]\n';
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };
 
@@ -138,7 +140,7 @@ export class Store {
     return this.db.transaction(() => {
       let added = 0;
       for (const copy of copies) {
-        if (!this.run('INSERT INTO alert_messages (message_id, alert_id, channel_id, posted_at) VALUES (?, ?, ?, ?) ON CONFLICT (message_id) DO NOTHING', copy.messageId, alertId, copy.channelId, copy.at)) continue;
+        if (!this.run('INSERT INTO alert_messages (message_id, alert_id, channel_id, posted_at, removed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (message_id) DO NOTHING', copy.messageId, alertId, copy.channelId, copy.at, copy.removedAt ?? null)) continue;
         this.run('UPDATE alerts SET last_copy_at = max(last_copy_at, ?), dirty = 1 WHERE id = ?', copy.at, alertId);
         added++;
       }
@@ -156,7 +158,7 @@ export class Store {
 
   /** Notes that a flagged message was edited. `newText` is added below the original when the edit made things worse. */
   markEdited(id: number, newText?: string) {
-    this.run('UPDATE alerts SET edited = 1, content = content || ?, dirty = 1 WHERE id = ?', newText === undefined ? '' : `\n\n[edited to]\n${newText}`, id);
+    this.run('UPDATE alerts SET edited = 1, content = content || ?, dirty = 1 WHERE id = ?', newText === undefined ? '' : EDITED_TO + newText, id);
   }
 
   /** Alerts for the same person before this one. Alerts are kept for 30 days. */
@@ -173,7 +175,7 @@ export class Store {
   }
   synced(id: number, announced: Level, changed = false) { this.run('UPDATE alerts SET pinged_level = ?, dirty = ? WHERE id = ?', announced, changed ? 1 : 0, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
-  unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
+  unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL, dirty = 1 WHERE id = ?', id); }
 
   // Summary
 
@@ -203,6 +205,9 @@ export class Store {
   backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
   /** Also used in trial mode, so that ending the trial doesn't ping about old alerts. */
   backupPinged(id: number, now: number) { this.run('UPDATE alerts SET escalated_at = coalesce(escalated_at, ?), backup_pinged_at = ? WHERE id = ?', now, now, id); }
+
+  /** Forgets every ping still waiting, so that ending the trial doesn't send them. */
+  clearBackupPings(now: number) { this.run('UPDATE alerts SET backup_pinged_at = ? WHERE escalated_at IS NOT NULL AND backup_pinged_at IS NULL', now); }
 
   // Telegram
 
@@ -247,6 +252,9 @@ export class Store {
   }
 
   /** Puts an alert back as it was, when not one copy could be deleted. */
+  /** Turns a low alert into one that staff picked by hand, so that it gets a post. */
+  flagByHand(id: number, by: string) { this.run(`UPDATE alerts SET flagged_by = ?, level = 'medium', dirty = 1 WHERE id = ? AND level = 'low'`, by, id); }
+
   undoDelete(id: number) {
     this.run(`UPDATE alerts SET status = iif(claimed_by IS NULL, 'open', 'claimed'), deleted_by = NULL, deleted_at = NULL, warning = NULL, dirty = 1 WHERE id = ? AND status = 'deleted'`, id);
   }

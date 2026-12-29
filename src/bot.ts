@@ -1,4 +1,7 @@
-import { Client, Events, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type Interaction } from 'discord.js';
+import {
+  Client, Events, GatewayDispatchEvents, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type GatewayMessageDeleteBulkDispatchData, type GatewayMessageDeleteDispatchData,
+  type GatewayThreadDeleteDispatchData, type Interaction,
+} from 'discord.js';
 import { Actions } from './actions.js';
 import { Alerts } from './alerts.js';
 import { COMMANDS, Commands } from './commands.js';
@@ -40,6 +43,7 @@ export class Bot {
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
     this.actions = new Actions(client, store, this.alerts, this.watcher, now);
     this.jobs = new Jobs({
+      'catching up': () => { if (this.guild) this.watcher.retryGap(this.guild); },
       'saving the time': () => this.saveTime(),
       'posting alerts': () => this.alerts.retry(),
       'backup pings': () => this.alerts.backupPings(),
@@ -50,7 +54,9 @@ export class Bot {
     this.commands = new Commands(store, config.telegram !== null, now);
     client.on(Events.Error, error => log.error('Discord connection', error));
     client.on(Events.ShardReady, () => this.connect());
-    client.on(Events.ShardResume, () => { this.connected = true; });
+    client.on(Events.GuildAvailable, () => this.connect());
+    client.on(Events.GuildUnavailable, () => { this.connected = this.guild !== undefined && this.connected; });
+    client.on(Events.ShardResume, () => { this.connected = this.guild !== undefined; });
     client.on(Events.ShardReconnecting, () => { this.connected = false; });
     client.on(Events.ShardDisconnect, () => { this.connected = false; });
     client.on(Events.MessageCreate, message => this.watcher.add(message));
@@ -59,12 +65,13 @@ export class Bot {
       const work = this.interact(interaction).finally(() => this.handling.delete(work));
       this.handling.add(work);
     });
-    client.on(Events.MessageDelete, message => this.watcher.removed([message.id]));
-    client.on(Events.MessageBulkDelete, messages => this.watcher.removed([...messages.keys()]));
-    client.on(Events.ThreadDelete, thread => this.watcher.removed(store.messagesIn(thread.id)));
+    // Straight from Discord, because discord.js skips these for archived threads it no longer remembers.
+    client.ws.on(GatewayDispatchEvents.MessageDelete, (message: GatewayMessageDeleteDispatchData) => this.watcher.removed([message.id]));
+    client.ws.on(GatewayDispatchEvents.MessageDeleteBulk, (messages: GatewayMessageDeleteBulkDispatchData) => this.watcher.removed(messages.ids));
+    client.ws.on(GatewayDispatchEvents.ThreadDelete, (thread: GatewayThreadDeleteDispatchData) => this.watcher.channelRemoved(thread.id));
     client.on(Events.ChannelDelete, channel => {
       store.unwatch([channel.id]);
-      this.watcher.removed(store.messagesIn(channel.id));
+      this.watcher.channelRemoved(channel.id);
     });
   }
 
@@ -78,17 +85,24 @@ export class Bot {
     const guild = this.client.guilds.cache.get(this.config.guildId);
     if (!guild) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
     await guild.commands.set(COMMANDS);
+    if (this.stopping) return;
     this.jobs.start();
     void this.tick();
     log.info('Herald is ready.');
   }
 
+  /** The server, unless Discord has an outage and it isn't available. */
+  private get guild() {
+    const guild = this.client.guilds.cache.get(this.config.guildId);
+    return guild?.available ? guild : undefined;
+  }
+
   /** A new session has no memory of the old one, so check what was posted in between. The first launch has nothing to catch up on. */
   private connect() {
+    if (this.connected || !this.guild) return;
     this.connected = true;
-    const guild = this.client.guilds.cache.get(this.config.guildId);
     const lastSeen = this.store.get('lastSeenAt');
-    if (guild && lastSeen !== null) this.watcher.catchUp(guild, Math.max(lastSeen - OVERLAP_MS, this.now() - LONGEST_GAP_MS));
+    if (lastSeen !== null) this.watcher.catchUp(this.guild, Math.max(lastSeen - OVERLAP_MS, this.now() - LONGEST_GAP_MS));
   }
 
   /** True when Herald is connected and has checked everything it missed. */
@@ -114,9 +128,10 @@ export class Bot {
   stop() {
     return this.stopping ??= (async () => {
       this.jobs.stop();
-      await Promise.race([this.idle(), new Promise(resolve => setTimeout(resolve, 5_000).unref())]);
+      await upTo5Seconds(this.idle());
       this.saveTime();
-      await this.client.destroy();
+      // A silent connection never confirms that it closed.
+      await upTo5Seconds(this.client.destroy());
       this.store.close();
     })();
   }
@@ -141,22 +156,32 @@ export class Bot {
   }
 }
 
-/** Starts Herald and stops it cleanly on Ctrl+C or a service stop. */
+async function upTo5Seconds(work: Promise<unknown>) {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work, new Promise(resolve => { timer = setTimeout(resolve, 5_000); })]).finally(() => clearTimeout(timer));
+}
+
+/** Starts Herald, and ends the program on Ctrl+C, a service stop or a problem it can't get past. */
 export async function run(config: Config, overrides: Partial<ClientOptions> = {}) {
-  let bot: Bot | undefined;
+  let bot: Bot | undefined, ending = false;
+  /** Exits outright, because discord.js would otherwise keep trying to reconnect. Only the first reason counts. */
+  const end = async (problem?: { what: string; error: unknown }) => {
+    if (ending) return;
+    ending = true;
+    if (problem) log.error(problem.what, problem.error);
+    await bot?.stop().catch(error => log.error('Stopping', error));
+    process.exit(problem ? 1 : 0);
+  };
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void end());
   try {
     bot = new Bot(config, createClient(overrides), new Store(config.dbPath));
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void bot?.stop());
-    // Discord won't take Herald back after this, so stop and let the service report it.
-    bot.client.once(Events.ShardDisconnect, ({ code }) => {
-      log.error('Discord ended the connection', code === 4014 ? new SetupError('Turn on Message Content Intent for the bot in the Discord Developer Portal.') : { code });
-      process.exitCode = 1;
-      void bot?.stop();
-    });
+    // Discord won't take Herald back after this.
+    bot.client.once(Events.ShardDisconnect, ({ code }) => void end({
+      what: 'Discord ended the connection',
+      error: code === 4014 ? new SetupError('Turn on Message Content Intent for the bot in the Discord Developer Portal.') : { code },
+    }));
     await bot.start();
   } catch (error) {
-    log.error('Herald could not start', error);
-    process.exitCode = 1;
-    await bot?.stop();
+    await end({ what: 'Herald could not start', error });
   }
 }
