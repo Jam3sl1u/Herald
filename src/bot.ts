@@ -41,13 +41,16 @@ export class Bot {
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
     this.actions = new Actions(client, store, this.alerts, this.watcher, now);
     this.jobs = new Jobs({
+      'catching up': () => { if (this.guild) this.watcher.retryGap(this.guild); },
       'saving the time': () => this.saveTime(),
       'posting alerts': () => this.alerts.retry(),
     });
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
     client.on(Events.ShardReady, () => this.connect());
-    client.on(Events.ShardResume, () => { this.connected = true; });
+    client.on(Events.GuildAvailable, () => this.connect());
+    client.on(Events.GuildUnavailable, () => { this.connected = this.guild !== undefined && this.connected; });
+    client.on(Events.ShardResume, () => { this.connected = this.guild !== undefined; });
     client.on(Events.ShardReconnecting, () => { this.connected = false; });
     client.on(Events.ShardDisconnect, () => { this.connected = false; });
     client.on(Events.MessageCreate, message => this.watcher.add(message));
@@ -80,12 +83,18 @@ export class Bot {
     log.info('Herald is ready.');
   }
 
+  /** The server, unless Discord has an outage and it isn't available. */
+  private get guild() {
+    const guild = this.client.guilds.cache.get(this.config.guildId);
+    return guild?.available ? guild : undefined;
+  }
+
   /** A new session has no memory of the old one, so check what was posted in between. The first launch has nothing to catch up on. */
   private connect() {
+    if (this.connected || !this.guild) return;
     this.connected = true;
-    const guild = this.client.guilds.cache.get(this.config.guildId);
     const lastSeen = this.store.get('lastSeenAt');
-    if (guild && lastSeen !== null) this.watcher.catchUp(guild, Math.max(lastSeen - OVERLAP_MS, this.now() - LONGEST_GAP_MS));
+    if (lastSeen !== null) this.watcher.catchUp(this.guild, Math.max(lastSeen - OVERLAP_MS, this.now() - LONGEST_GAP_MS));
   }
 
   /** Saves the time only when nothing before it is still unchecked. */

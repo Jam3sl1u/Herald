@@ -52,6 +52,7 @@ export class FakeDiscord {
   private readonly interactions = new Map<string, Interaction>();
   /** What the gateway leaves out: its first message, or its answer to a sign-in. */
   silent?: 'hello' | 'ready';
+  private down = false;
   private readonly failures: Failure[] = [];
   private readonly limits: Limit[] = [];
   private sequence = 0;
@@ -72,7 +73,7 @@ export class FakeDiscord {
   }
 
   /** Client options that point discord.js at this server. */
-  get options() { return { rest: { api: `http://127.0.0.1:${this.port}/api`, retries: 0 } }; }
+  get options() { return { rest: { api: `http://127.0.0.1:${this.port}/api`, retries: 0 }, waitGuildTimeout: 2_000 }; }
 
   async stop() {
     for (const socket of this.wss.clients) socket.terminate();
@@ -149,8 +150,14 @@ export class FakeDiscord {
         session_id: `session-${this.identifies.length}`, resume_gateway_url: `ws://127.0.0.1:${this.port}`,
         application: { id: BOT_ID, flags: 0 },
       });
-      this.dispatch('GUILD_CREATE', this.guild());
+      if (!this.down) this.dispatch('GUILD_CREATE', this.guild());
     });
+  }
+  /** Makes the server unavailable, as in a Discord outage, and brings it back. */
+  outage(down: boolean) {
+    this.down = down;
+    if (down) this.dispatch('GUILD_DELETE', { id: GUILD_ID, unavailable: true });
+    else this.dispatch('GUILD_CREATE', this.guild());
   }
 
   // The server and its people
