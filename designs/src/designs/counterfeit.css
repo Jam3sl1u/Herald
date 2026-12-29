@@ -139,3 +139,5 @@ dd { max-width: 24rem; }
   .note { position: relative; left: 0; top: 0; margin: 0 auto; }
 }
 .no-webgl #press { display: none; }
+/* The lamp's glow is drawn in 3D. Without it, lit words need a color that reads on plain paper. */
+.no-webgl :is(.lit, .swap) { --glow: #4226c4; }

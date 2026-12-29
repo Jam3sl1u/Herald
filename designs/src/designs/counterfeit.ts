@@ -3,8 +3,9 @@ import './counterfeit.css';
 import { alertDesk } from '../kit/alert.js';
 import { OUTCOME, weigh } from '../kit/check.js';
 import { LAMP, lampUniforms, ringMesh, ringPath, type Ring } from '../kit/guilloche.js';
-import { ease, fonts, gsap, ready, ScrollTrigger, small, smoothScroll, still, touch } from '../kit/motion.js';
-import { createStage, pointer } from '../kit/stage.js';
+import { createLamp } from '../kit/lamp.js';
+import { ease, fonts, gsap, ready, ScrollTrigger, small, smoothScroll, still } from '../kit/motion.js';
+import { createStage } from '../kit/stage.js';
 import { tester } from '../kit/tester.js';
 
 const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T>(selector)!;
@@ -19,8 +20,7 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
 const stage = createStage($<HTMLCanvasElement>('#press'), camera, { alpha: false });
 const lamp = lampUniforms();
 lamp.uReach.value = REACH;
-const at = { x: -400, y: innerHeight * .5 };
-const goal = { x: -400, y: innerHeight * .5 };
+let at = { x: -400, y: innerHeight * .5 };
 
 if (stage) {
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -104,43 +104,6 @@ if (stage) {
   }
 }
 
-// The lamp. It follows the pointer, or the keyboard, and on a phone it rests on whatever matters most.
-const lit = [...document.querySelectorAll<HTMLElement>('.lit, .swap')];
-const link = $('.post');
-const rest = () => {
-  const box = link.getBoundingClientRect();
-  return { x: box.left + box.width * (small ? .42 : .43), y: box.top + box.height * (small ? .7 : 1.02) };
-};
-let held = touch || still;
-let sweeping = !still;
-if (!touch) addEventListener('pointermove', () => { if (!sweeping) { goal.x = pointer.px; goal.y = pointer.py; held = false; } }, { passive: true });
-addEventListener('pointerdown', event => { if (touch) { goal.x = event.clientX; goal.y = event.clientY; held = false; } }, { passive: true });
-addEventListener('scroll', () => { if (touch) held = true; }, { passive: true });
-addEventListener('focusin', event => {
-  if (!(event.target as HTMLElement).matches(':focus-visible')) return;
-  const box = (event.target as HTMLElement).getBoundingClientRect();
-  goal.x = box.left + box.width / 2; goal.y = box.top + box.height / 2; held = false;
-});
-
-let before = performance.now();
-function follow(now: number) {
-  const dt = Math.min((now - before) / 1000, .05);
-  before = now;
-  if (held) Object.assign(goal, rest());
-  at.x = still ? goal.x : ease(at.x, goal.x, sweeping ? 2.4 : 11, dt);
-  at.y = still ? goal.y : ease(at.y, goal.y, sweeping ? 2.4 : 11, dt);
-  // Read every position first, then write, so the browser measures the page only once.
-  const boxes = lit.map(element => element.getBoundingClientRect());
-  lit.forEach((element, i) => {
-    const box = boxes[i];
-    if (box.bottom < -REACH || box.top > innerHeight + REACH) return;
-    element.style.setProperty('--lx', `${(at.x - box.left).toFixed(1)}px`);
-    element.style.setProperty('--ly', `${(at.y - box.top).toFixed(1)}px`);
-  });
-  if (still) stage?.touch(); else requestAnimationFrame(follow);
-}
-if (still) for (const event of ['scroll', 'resize', 'pointermove']) addEventListener(event, () => { if (event === 'pointermove' && !touch) { goal.x = pointer.px; goal.y = pointer.py; held = false; } requestAnimationFrame(follow); }, { passive: true });
-
 // The three notes. Each has its own pattern.
 const PATTERNS: Ring[][] = [
   [{ lines: 14, radius: .55, depth: .34, waves: 6, swell: .3, swells: 3 }, { lines: 14, radius: .98, depth: .1, waves: 36, swell: .4, swells: 9 }],
@@ -207,11 +170,12 @@ alertDesk(alert, state => {
 
 await fonts('760 100px "Anybody Variable"', '400 17px "Hanken Grotesk Variable"');
 ScrollTrigger.refresh();
-requestAnimationFrame(follow);
-// One entrance: the lamp crosses the page and stops on the link.
-if (sweeping) {
-  at.x = -REACH; at.y = innerHeight * .35;
-  held = true;
-  setTimeout(() => { sweeping = false; }, 2200);
-}
+// The lamp crosses the page once, and stops on the link.
+const link = $('.post');
+const held = createLamp(REACH, [...document.querySelectorAll<HTMLElement>('.lit, .swap')], () => {
+  const box = link.getBoundingClientRect();
+  return { x: box.left + box.width * (small ? .42 : .43), y: box.top + box.height * (small ? .7 : 1.02) };
+});
+if (still) held.onStep(() => stage?.touch());
+at = held;
 ready();
