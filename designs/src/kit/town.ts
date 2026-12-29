@@ -14,7 +14,7 @@ const arch = (w: number, h: number) => {
 };
 const plain = (geometry: THREE.BufferGeometry) => { const flat = geometry.index ? geometry.toNonIndexed() : geometry; flat.deleteAttribute('uv'); return flat; };
 
-/** Bethlehem as folded paper: flat roofs climbing a hill, a few domes, and the bell tower. It is 18 wide, and stands on y = 0. */
+/** Bethlehem as folded paper: flat roofs climbing a hill, a few domes, and the bell tower. It is 18 wide, and stands on y = 0. Every window is lit until `glow` says otherwise. */
 export function createTown() {
   const root = new THREE.Group();
   const roll = dice(11);
@@ -61,6 +61,17 @@ export function createTown() {
   };
   put(stone, paper(TONES.navy), true);
   put(trees, paper(TONES.night), true);
-  put(lights, new THREE.MeshBasicMaterial({ color: '#ffce1b' }), false);
-  return { root, width: 18 };
+  const panes = put(lights, new THREE.MeshBasicMaterial({ vertexColors: true }), false).geometry;
+  const colors = new THREE.BufferAttribute(new Float32Array(panes.getAttribute('position').count * 3), 3);
+  panes.setAttribute('color', colors);
+  const starts = lights.reduce<number[]>((all, { attributes }) => [...all, all.at(-1)! + attributes.position.count], [0]);
+  const lit = new THREE.Color('#ffce1b'), dark = new THREE.Color('#14296f'), tone = new THREE.Color();
+  /** How brightly one window is lit, from 0 to 1. */
+  function glow(pane: number, share: number) {
+    tone.copy(dark).lerp(lit, share);
+    for (let i = starts[pane]; i < starts[pane + 1]; i++) colors.setXYZ(i, tone.r, tone.g, tone.b);
+    colors.needsUpdate = true;
+  }
+  lights.forEach((_, pane) => glow(pane, 1));
+  return { root, width: 18, church: 4.4, glow, panes: lights.length, /** The window at the top of the bell tower. */ tower: lights.length - 4 };
 }
