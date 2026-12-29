@@ -7,6 +7,7 @@ const DESIGNS: Design[] = [
   { id: 'blazon', name: 'Blazon', font: "640 2.5rem 'Grenze Gotisch Variable'", idea: 'Real heralds knew people by their arms. Each rule has its own sign, and every post you write gets a shield on a moving cloth banner.', made: 'three.js cloth, GSAP, Lenis' },
   { id: 'pneumatic', name: 'Pneumatic', font: "800 2.1rem 'Gabarito Variable'", idea: 'Posts travel through a building of orange pipes to a gauge, a sorter, and a tray where a person decides.', made: 'three.js, N8AO ambient shadows, GSAP, Lenis' },
   { id: 'night-watch', name: 'Night watch', font: "640 2.1rem 'Piazzolla Variable'", idea: 'One scam, followed from 1:47 am until Herald forgets it 30 days later. Channels are ribbons, and the sky keeps time as you scroll.', made: 'three.js ribbons and sky, GSAP, Lenis' },
+  { id: 'tidings', name: 'Tidings', font: "600 2.1rem 'Reem Kufi Variable'", idea: 'The best-known herald is an angel. This one is folded from paper and flies with you over Bethlehem at night. The worse the news, the more trumpets.', made: 'three.js paper folding, GSAP, Lenis' },
   { id: 'true-colors', name: 'True colors', font: "680 2.1rem 'Texturina Variable'", from: 'Counterfeit and Blazon', idea: 'Shields engraved in one ink, where every line pattern stands for a color. Move the lamp over them to see it.', made: 'three.js engraving shader, GSAP, Lenis' },
   { id: 'marble-run', name: 'Marble run', font: "400 1.8rem 'Special Gothic Expanded One'", from: 'Pneumatic and Counterweight', idea: 'The page is the machine. Marbles sized by risk roll along the headings, and a sorter drops each one where it belongs.', made: 'Matter.js physics, three.js, GSAP, Lenis' },
   { id: 'lantern', name: 'Lantern', font: "680 2.1rem 'Geologica Variable'", from: 'Night watch and Counterfeit', idea: "A dark wall of carved posts. Carry a lantern along it, and the scams turn out to be fool's gold.", made: 'three.js, postprocessing bloom, GSAP, Lenis' },
@@ -32,7 +33,7 @@ function route() {
   if (open && viewer.hidden) place = scrollY;
   viewer.hidden = !open;
   list.hidden = open;
-  document.title = open ? `${DESIGNS[at].name}, a look for Herald` : 'Eight looks for Herald';
+  document.title = open ? `${DESIGNS[at].name}, a look for Herald` : 'Nine looks for Herald';
   if (!open) { frame.removeAttribute('src'); scrollTo(0, place); return; }
   const { id, name, from } = DESIGNS[at];
   const near = (step: number) => `#${DESIGNS[(at + step + DESIGNS.length) % DESIGNS.length].id}`;
