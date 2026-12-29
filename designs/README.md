@@ -1,6 +1,6 @@
-# Nine looks for Herald
+# Ten looks for Herald
 
-Landing page designs for Herald: six directions, then three that each combine two of them. Every one is a full page, with a working alert and copy taken from what the bot does. All but Night watch also let you test your own post against the bot's scoring rules.
+Landing page designs for Herald: six directions, then four that each combine two of them. Every one is a full page, with a working alert and copy taken from what the bot does. All but Night watch and Vigil also let you test your own post against the bot's scoring rules.
 
 ```bash
 npm install
@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints. The first page lists all nine.
+Open the address it prints. The first page lists all ten.
 
 | Design | Idea | Made with |
 | --- | --- | --- |
@@ -23,6 +23,7 @@ Open the address it prints. The first page lists all nine.
 | True colors (Counterfeit and Blazon) | Shields engraved in one ink, where line patterns stand for colors | three.js engraving shader |
 | Marble run (Pneumatic and Counterweight) | Marbles sized by risk roll along the headings into the right bin | Matter.js, three.js |
 | Lantern (Night watch and Counterfeit) | A wall of carved posts, where scams turn to fool's gold in the light | three.js, postprocessing |
+| Vigil (Night watch and Tidings) | One night over a paper town, where an angel holds a scroll for each channel and the moon keeps time | three.js paper scrolls |
 
 All of them use GSAP for scroll and text motion and Lenis for smooth scrolling. With reduced motion on, the pages hold still. Without WebGL, they drop the 3D and keep the words, the alert, and the tester.
 
