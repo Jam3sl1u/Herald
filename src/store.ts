@@ -98,7 +98,7 @@ export class Store {
         INSERT INTO alerts (author_id, author_name, content, joined_at, fingerprint, level, score, reasons, flagged_by, high_since, created_at, last_copy_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         alert.authorId, alert.authorName, alert.content, alert.joinedAt, alert.fingerprint, alert.level, alert.score, JSON.stringify(alert.reasons),
-        alert.flaggedBy ?? null, alert.level === 'high' ? alert.createdAt : null, alert.createdAt, alert.createdAt);
+        alert.flaggedBy ?? null, alert.level === 'high' ? alert.createdAt : null, alert.createdAt, Math.max(...fresh.map(copy => copy.at)));
       this.addCopies(Number(lastInsertRowid), fresh);
       return this.alert(Number(lastInsertRowid));
     })();
