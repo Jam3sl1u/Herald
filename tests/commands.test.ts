@@ -151,6 +151,14 @@ describe('/herald status', () => {
     assert.match(text, new RegExp(`<@${alex.id}> left`));
   });
 
+  test('notices an admin who left after using Herald', async t => {
+    const { fake, store, admin } = await setup(t);
+    store.set('admins', [admin.id]);
+    await fake.command(admin, 'status');
+    admin.left = true;
+    assert.match((await fake.command(admin, 'status')).text, new RegExp(`<@${admin.id}> left`));
+  });
+
   test('flags a deleted role', async t => {
     const { fake, store, admin } = await setup(t);
     store.set('staffRoles', ['123456789012345678']);

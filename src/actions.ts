@@ -156,7 +156,7 @@ export class Actions {
       this.store.undoDelete(alert.id);
       await this.close(click, 'Herald couldn\'t delete anything, so no warning was sent. Check its permissions with `/herald status`, then try again.');
     } else {
-      const channels = [...new Set(removed.map(copy => copy.channelId))].map(id => this.alerts.channelName(id));
+      const channels = [...new Set(removed.map(copy => this.alerts.channelName(copy.channelId)))];
       this.store.setWarning(alert.id, await sendWarning(this.client, alert, warningText(alert, click.guild.name, channels)));
       await this.close(click, 'Done. The result is on the alert.');
     }

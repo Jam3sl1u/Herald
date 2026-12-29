@@ -9,7 +9,9 @@ import type { Alert, Store } from './store.js';
 /** A message's text and files, including anything it forwards. */
 function read(message: Message) {
   const sources = [message, ...message.messageSnapshots.values()];
-  const text = sources.map(source => source.content).filter(Boolean).join('\n');
+  // A forum post's first message has the same ID as its thread. People read the title too.
+  const title = message.channel.isThread() && message.id === message.channelId ? message.channel.name : '';
+  const text = [title, ...sources.map(source => source.content)].filter(Boolean).join('\n');
   const files = sources.flatMap(source => [...source.attachments.values()]);
   return {
     text, files: files.map(file => file.name),
@@ -20,7 +22,7 @@ function read(message: Message) {
 }
 type Content = ReturnType<typeof read>;
 
-/** Checks messages in watched channels, one at a time, and turns risky ones into alerts. */
+/** Checks messages in watched channels, in the order they arrive, and turns risky ones into alerts. */
 export class Watcher {
   private readonly repeats = new RepeatTracker();
   private queue = Promise.resolve();
@@ -61,8 +63,8 @@ export class Watcher {
   }
 
   private check(message: Message, edited: boolean) {
-    // Discord also sends updates when a link preview loads or a message is pinned.
-    if (edited && !message.editedTimestamp) return;
+    // Discord also sends updates when a link preview loads or a message is pinned, even long after an edit.
+    if (edited && this.now() - (message.editedTimestamp ?? 0) > REPEAT_WINDOW_MS) return;
     if (!this.watches(message)) return;
     const content = read(message);
     if (!content.shown) return;
