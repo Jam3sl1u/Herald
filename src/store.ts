@@ -51,6 +51,8 @@ export type Settings = {
 };
 const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true };
 
+/** Stands before the newer text in an edited alert. */
+export const EDITED_TO = '\n\n[edited to]\n';
 export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
 export type Term = { value: string; level: Level | null };
 
@@ -143,7 +145,7 @@ export class Store {
 
   /** Notes that a flagged message was edited. `newText` is added below the original when the edit made things worse. */
   markEdited(id: number, newText?: string) {
-    this.run('UPDATE alerts SET edited = 1, content = content || ?, dirty = 1 WHERE id = ?', newText === undefined ? '' : `\n\n[edited to]\n${newText}`, id);
+    this.run('UPDATE alerts SET edited = 1, content = content || ?, dirty = 1 WHERE id = ?', newText === undefined ? '' : EDITED_TO + newText, id);
   }
 
   /** Alerts for the same person before this one. Alerts are kept for 30 days. */
