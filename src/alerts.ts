@@ -176,17 +176,18 @@ export class Alerts {
     return [`🗑️ <@${alert.deletedBy}> deleted ${plural(copies.filter(copy => copy.removedAt).length, 'copy', 'copies')}`, WARNING_RESULT[alert.warning!]];
   }
 
-  /** The channel's name, for people who can't open a link to it. */
-  channelName(id: string) {
+  /** The channel's name, for text that leaves the staff channel. A thread gives its channel's name, because members write thread titles. */
+  channelName(id: string): string {
     const channel = this.client.channels.cache.get(id);
-    return channel && 'name' in channel && channel.name ? channel.name : 'a channel';
+    return (channel?.isThread() ? channel.parent?.name : channel && 'name' in channel && channel.name) || 'a channel';
   }
 
   /** A link to every copy, or as many as fit in one field. */
   private links(copies: SavedCopy[]) {
     let value = '';
     for (const [i, copy] of copies.entries()) {
-      const name = escapeMarkdown(this.channelName(copy.channelId).replace(/[[\]]/g, '').slice(0, 40));
+      const channel = this.client.channels.cache.get(copy.channelId);
+      const name = escapeMarkdown((channel?.isThread() ? channel.name : this.channelName(copy.channelId)).replace(/[[\]]/g, '').slice(0, 40));
       const link = `${i ? ' · ' : ''}[#${name}](${messageLink(copy.channelId, copy.messageId, this.guildId)})`;
       if (value.length + link.length > 990) return `${value} and ${copies.length - i} more`;
       value += link;
