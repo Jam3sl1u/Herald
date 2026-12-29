@@ -2,14 +2,16 @@ import './tidings.css';
 import * as THREE from 'three';
 import { alertDesk } from '../kit/alert.js';
 import { createAngel, type Pose } from '../kit/angel.js';
+import { createCalls } from '../kit/calls.js';
 import { OUTCOME, type Result } from '../kit/check.js';
 import { createFlock } from '../kit/flock.js';
+import { createHeaven } from '../kit/heaven.js';
 import { clamp, ease, fonts, gsap, mix, ready, ScrollTrigger, small, smoothScroll, SplitText, still } from '../kit/motion.js';
 import { breeze, line } from '../kit/paper.js';
 import { createStage, pointer } from '../kit/stage.js';
 import { createStar, RAYS } from '../kit/star.js';
 import { tester } from '../kit/tester.js';
-import { createTown, dice } from '../kit/town.js';
+import { createTown } from '../kit/town.js';
 import { DEFAULT_POINTS, RULE_LABELS } from '../rules/rules.js';
 
 const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T>(selector)!;
@@ -63,17 +65,9 @@ function scene(stage: NonNullable<ReturnType<typeof createStage>>) {
   const seen = ({ y, h }: Spot, spare = 1) => Math.abs(y) < stage.height / UNIT / 2 + h / 2 + spare;
   const fit = ({ w, h }: Spot) => Math.min(w / 8.1, h / 6.5);
 
-  // Small paper stars that turn on their threads.
-  const roll = dice(23);
-  const specks = Array.from({ length: small ? 46 : 96 }, () => ({ u: roll(), v: roll(), x: 0, size: .035 + roll() ** 4 * .13, spin: roll() * 6, pace: .15 + roll() * .5, yellow: roll() > .6, shown: 1 }));
   const texts = all('.top a, h1, h2, h3, .lede p, .signs p, .signs dt, [data-tester], .result, .host li p, .keep p');
-  const diamond = new THREE.BufferGeometry();
-  const points = Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2, r = i % 2 ? .24 : 1; return [Math.sin(a) * r, Math.cos(a) * r * 1.25, 0]; });
-  diamond.setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap((point, i) => [0, 0, 0, ...points[(i + 1) % 8], ...point]), 3));
-  const heaven = new THREE.InstancedMesh(diamond, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), specks.length);
-  heaven.frustumCulled = false;
-  specks.forEach((each, i) => heaven.setColorAt(i, new THREE.Color(each.yellow ? '#ffce1b' : '#c9d3fa')));
-  scene.add(heaven);
+  const heaven = createHeaven(FAR);
+  scene.add(heaven.root);
 
   stage.onResize((width, height) => {
     const w = width / UNIT, h = height / UNIT;
@@ -81,7 +75,6 @@ function scene(stage: NonNullable<ReturnType<typeof createStage>>) {
     camera.updateProjectionMatrix();
     Object.assign(key.shadow.camera, { left: -w / 2 - 1.5, right: w / 2 + 1.5, top: h / 2 + 3, bottom: -h / 2 - 3, near: 1, far: 32 });
     key.shadow.camera.updateProjectionMatrix();
-    for (const each of specks) each.x = (each.u - .5) * (w + 1);
     ScrollTrigger.refresh();
   });
 
@@ -102,12 +95,7 @@ function scene(stage: NonNullable<ReturnType<typeof createStage>>) {
   const read = (text: string): Pose => { const [spread, lower, turn, tilt] = text.split(',').map(Number); return { spread, lower, turn, tilt }; };
   for (const each of choir) Object.assign(each.angel.pose, read(each.element.dataset.host!));
 
-  // What a trumpet sounds like, cut from paper.
-  const arc = new THREE.RingGeometry(.965, 1.035, 40, 1, Math.PI - .55, 1.1);
-  const calls = Array.from({ length: 12 }, () => { const mesh = new THREE.Mesh(arc, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); mesh.visible = false; scene.add(mesh); return { mesh, from: angel, age: 9, wait: 0 }; });
-  const bright = new THREE.Color('#ffe66e'), haze = new THREE.Color('#5670cf'), night = new THREE.Color('#0b1b52');
-  const mouth = new THREE.Vector3(), aim = new THREE.Vector3();
-  const sound = (from: typeof angel, after = 0) => { if (still) return; calls.filter(call => call.age > 1.6).slice(0, 3).forEach((call, i) => Object.assign(call, { from, age: 0, wait: after + i * .2 })); };
+  const { sound, update: ring } = createCalls(scene, angel);
 
   // The angel's stops down the page. It flies to whichever one the reader is at.
   const stops = all('[data-angel]').map(element => ({ element, ...read(element.dataset.angel!) }));
@@ -136,7 +124,6 @@ function scene(stage: NonNullable<ReturnType<typeof createStage>>) {
   };
 
   const last = $('.last'), towns = all('[data-town]');
-  const one = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), way = new THREE.Euler();
 
   stage.onFrame(({ dt, time }) => {
     // The canvas travels with the window, so that the scene never slides against the page.
@@ -144,16 +131,7 @@ function scene(stage: NonNullable<ReturnType<typeof createStage>>) {
     breeze.value = time;
     const tall = stage.height / UNIT, broad = stage.width / UNIT, narrow = stage.width <= 900;
 
-    const words = texts.map(spot).filter(each => seen(each, 0));
-    specks.forEach((each, i) => {
-      const y = ((((each.v * (tall + 1) + scrollY * .0011 * (.6 + each.size * 5)) % (tall + 1)) + tall + 1) % (tall + 1)) - tall / 2 - .5;
-      const a = each.spin + time * each.pace;
-      // A star folds away while there are words in front of it.
-      const covered = words.some(({ x: wx, y: wy, w, h }) => Math.abs(each.x - wx) < w / 2 + .12 && Math.abs(y - wy) < h / 2 + .12);
-      each.shown = still ? Number(!covered) : ease(each.shown, Number(!covered), 9, dt);
-      heaven.setMatrixAt(i, one.compose(place.set(each.x * 1.375, y * 1.375, -9), turn.setFromEuler(way.set(0, still ? .4 : a, 0)), size.setScalar(each.size * 1.4 * each.shown)));
-    });
-    heaven.instanceMatrix.needsUpdate = true;
+    heaven.update(dt, time, broad, tall, scrollY * .0011, texts.map(spot).filter(each => seen(each, 0)));
 
     const start = spot($('[data-star]'));
     guide.root.visible = seen(start);
@@ -247,23 +225,7 @@ function scene(stage: NonNullable<ReturnType<typeof createStage>>) {
     const lightTo = now.y + now.size * mix(-3.6, 4, THREE.MathUtils.smoothstep(day, .3, .72));
     line.value = day > .3 ? (lightTo + tall / 2) * UNIT * stage.renderer.getPixelRatio() : 0;
 
-    for (const call of calls) {
-      if (call.wait > 0) { call.wait -= dt; call.mesh.visible = false; continue; }
-      call.age += dt;
-      const life = call.age / 1.5;
-      call.mesh.visible = life < 1 && call.from.root.visible;
-      if (!call.mesh.visible) continue;
-      call.from.bell.getWorldPosition(mouth);
-      call.from.bell.localToWorld(aim.set(-1, 0, 0)).sub(mouth);
-      const scale = call.from.root.scale.x, out = 1 - (1 - life) ** 2;
-      call.mesh.rotation.z = Math.atan2(aim.y, aim.x) - Math.PI;
-      call.mesh.scale.setScalar(scale * (.45 + out * 1.5));
-      const back = scale * (.45 + out * 1.5) * .82;
-      call.mesh.position.copy(mouth).addScaledVector(aim.normalize(), scale * (.12 + out * 1.5) - back + scale * .4);
-      // It fades by turning the color of the sky, not by going see-through.
-      if (life < .5) call.mesh.material.color.copy(bright).lerp(haze, life * 2); else call.mesh.material.color.copy(haze).lerp(night, life * 2 - 1);
-      call.mesh.position.z = -1;
-    }
+    ring(dt);
   });
 
   if (still) {
