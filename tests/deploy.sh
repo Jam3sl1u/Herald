@@ -14,13 +14,16 @@ different() { [[ $1 != "$2" ]]; }
 fails() { ! "$@"; }
 pid() { systemctl show --property=MainPID --value "${1:-herald}"; }
 ready_count() { journalctl -u herald -o cat | grep -c "Herald is ready" || true; }
-wait_ready() { for _ in {1..40}; do [[ $(ready_count) -gt $1 ]] && return 0; sleep 1; done; return 1; }
+# Herald waits 90 seconds before it comes back.
+wait_ready() { for _ in {1..120}; do [[ $(ready_count) -gt $1 ]] && return 0; sleep 1; done; return 1; }
 # Runs a command that must fail and say this.
 refuses() {
   local why=$1
   shift
   if "$@" >"$work/output" 2>&1 || ! grep -q "$why" "$work/output"; then cat "$work/output" >&2; return 1; fi
 }
+# Updates while nobody reads the output any more, like a connection that drops.
+update_unread() { { env --default-signal=PIPE /opt/herald/deploy/update.sh 2>&1 || true; } | head -n 1 >/dev/null; }
 release() { git -C "$work/dev" commit --quiet --all --message "$1" && git -C "$work/dev" push --quiet origin HEAD:main; }
 
 step "A stand-in for Chariot, which must never be touched"
@@ -90,6 +93,14 @@ check "installed the new version" same "$(git -C /opt/herald log -1 --format=%s)
 check "restarted" different "$(pid)" "$before"
 check "is running" systemctl is-active --quiet herald
 
+step "A good update whose connection drops"
+echo "Another harmless change." >>"$work/dev/README.md"
+release "Another good update"
+update_unread
+check "installed the new version" same "$(git -C /opt/herald log -1 --format=%s)" "Another good update"
+check "is running" systemctl is-active --quiet herald
+check "leaves no copy of the database behind" same "$(echo /opt/herald* /var/lib/herald*)" "/opt/herald /var/lib/herald"
+
 step "Updates that can't start"
 before=$(pid)
 flock /run/herald-update.lock sleep 30 &
@@ -108,14 +119,14 @@ check "after the history was rewritten" refuses "Couldn't download" /opt/herald/
 git -C "$work/dev" reset --quiet --hard "$good"
 git -C "$work/dev" push --quiet --force origin HEAD:main
 check "leave nothing behind" same "$(ls -d /opt/herald*)" /opt/herald
-check "didn't touch the running copy" same "$(pid) $(git -C /opt/herald log -1 --format=%s)" "$before A good update"
+check "didn't touch the running copy" same "$(pid) $(git -C /opt/herald log -1 --format=%s)" "$before Another good update"
 
 step "An update that fails the type check"
 before=$(pid)
 echo "const broken: number = 'text';" >>"$work/dev/src/text.ts"
 release "Fails the type check"
 check "is refused" fails /opt/herald/deploy/update.sh
-check "didn't touch the running copy" same "$(pid) $(git -C /opt/herald log -1 --format=%s)" "$before A good update"
+check "didn't touch the running copy" same "$(pid) $(git -C /opt/herald log -1 --format=%s)" "$before Another good update"
 
 step "An update that passes the checks but can't start"
 sed -i '$d' "$work/dev/src/text.ts"
@@ -128,8 +139,11 @@ release "Cannot start"
 check "is refused" fails /opt/herald/deploy/update.sh 2>"$work/output"
 check "says it was undone" grep "The previous version is running" "$work/output"
 check "leaves no copy of the database behind" same "$(ls -d /var/lib/herald*)" /var/lib/herald
-check "went back to the last good version" same "$(git -C /opt/herald log -1 --format=%s)" "A good update"
+check "went back to the last good version" same "$(git -C /opt/herald log -1 --format=%s)" "Another good update"
 check "which is running" systemctl is-active --quiet herald
+update_unread
+check "goes back even when the connection drops" same "$(git -C /opt/herald log -1 --format=%s)" "Another good update"
+check "to a version that runs" systemctl is-active --quiet herald
 
 step "Changes made by hand"
 echo "# by hand" >>/opt/herald/README.md

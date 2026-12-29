@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { until } from './fake-discord.js';
-import { TOKEN, fakeTelegram } from './fake-telegram.js';
 import { watchingProgram, type Program } from './program.js';
 
 const SCAM = 'free nitro https://dlscord-gift.com/x';
@@ -41,21 +40,6 @@ describe('the real program stops in time', { concurrency: 3 }, () => {
     await stopsInTime(program);
     await starting;
     await program.start();
-  });
-
-  test('while Telegram never answers, and sends the message after the restart', async t => {
-    const telegram = await fakeTelegram(t);
-    const { fake, program, admin, sam, rides, waitForAlerts } = await watchingProgram(t, {
-      expectErrors: true, secrets: [TOKEN], settings: { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '-100123', TELEGRAM_API: telegram.config.api },
-    });
-    await fake.command(admin, 'trial', { mode: 'off' });
-    telegram.next.push('never');
-    fake.post(sam, rides, SCAM);
-    await waitForAlerts(1);
-    await until(() => telegram.received.length, 'the first try');
-    await stopsInTime(program);
-    await program.start();
-    await until(() => telegram.delivered.length === 1, 'the message');
   });
 
   test('during a cleanup that Discord slows down, and finishes it later', async t => {

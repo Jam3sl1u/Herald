@@ -40,7 +40,7 @@ main() {
   fi
 
   # From here on, finish even if the SSH connection drops.
-  trap '' HUP INT
+  trap '' HUP INT PIPE
   systemctl stop herald
   # A new version may change the database in a way that the old one can't read.
   rm -rf "$SAVED" "$PREVIOUS"
@@ -52,11 +52,11 @@ main() {
   if restart_and_check; then
     # The saved database may hold flagged messages, so it isn't kept.
     rm -rf "$SAVED" "$PREVIOUS"
-    echo "Updated to $(git log -1 --format='%h %s')."
+    echo "Updated to $(git log -1 --format='%h %s')." || true # The terminal may be gone.
     return
   fi
 
-  echo "Going back to the previous version..." >&2 || true # The terminal may be gone.
+  echo "Going back to the previous version..." >&2 || true
   cd /
   systemctl stop herald
   rm -rf "$APP" "$DATA"

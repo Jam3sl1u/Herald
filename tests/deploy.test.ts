@@ -93,3 +93,10 @@ test('the service runs the real program, unprivileged, with its settings from ou
   assert.match(unit, /^EnvironmentFile=\/etc\/herald\.env$/m);
   assert.doesNotMatch(unit, /TOKEN/);
 });
+
+test('restarts slowly enough for Discord, on every version of systemd', () => {
+  const unit = readFileSync('deploy/herald.service', 'utf8');
+  const wait = Number(/^RestartSec=(\d+)$/m.exec(unit)![1]);
+  assert.ok(86_400 / wait < 1000, 'Discord allows 1,000 sign-ins a day');
+  assert.doesNotMatch(unit, /RestartSteps|RestartMaxDelaySec/, 'older versions ignore these');
+});

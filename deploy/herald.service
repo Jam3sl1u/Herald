@@ -9,11 +9,9 @@ User=herald
 WorkingDirectory=/opt/herald
 EnvironmentFile=/etc/herald.env
 ExecStart=@NODE@ --import tsx src/index.ts
-# Comes back after any stop. On systemd 254 or newer the wait grows to 2 minutes, which is kinder during a Discord outage.
+# Comes back after any stop. Discord allows 1,000 sign-ins a day, and this wait stays under that even if every start fails.
 Restart=always
-RestartSec=5
-RestartSteps=5
-RestartMaxDelaySec=120
+RestartSec=90
 # Data lives in /var/lib/herald, readable only by Herald.
 StateDirectory=herald
 StateDirectoryMode=0700
