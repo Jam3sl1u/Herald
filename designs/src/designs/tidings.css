@@ -1,0 +1,143 @@
+@import '@fontsource-variable/reem-kufi/wght.css';
+@import '@fontsource-variable/assistant/wght.css';
+@import '../kit/base.css';
+
+:root { --night: #0b1b52; --deep: #071238; --yellow: #ffce1b; --pale: #fff8dc; --soft: #b9c6f5; --gutter: clamp(18px, 3.4vw, 60px); }
+body { background: var(--night); color: var(--pale); font: 430 1.1875rem/1.5 'Assistant Variable', system-ui, sans-serif; }
+main { position: relative; overflow: clip; }
+main > :not(canvas) { position: relative; z-index: 1; }
+#sky { position: absolute; left: 0; top: 0; width: 100%; height: 100lvh; pointer-events: none; }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 4px; }
+/* Empty boxes that tell the 3D scene where things go. */
+i[data-angel], i[data-host], i[data-star], i[data-ball], i[data-town], i[data-flock] { position: absolute; pointer-events: none; }
+
+h1, h2 { font-family: 'Reem Kufi Variable', sans-serif; font-weight: 600; letter-spacing: -.035em; word-spacing: .1em; text-wrap: balance; }
+h1 { font-size: clamp(5.4rem, 15vw, 17rem); line-height: .8; white-space: nowrap; color: var(--yellow); margin-left: -.045em; }
+h2 { font-size: clamp(2.7rem, 5.6vw, 6rem); line-height: .98; color: var(--yellow); }
+h3 { font-size: 1.4375rem; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+
+.top { display: flex; justify-content: space-between; align-items: center; padding: 22px var(--gutter); }
+.top a { text-decoration: none; }
+.top nav { display: flex; gap: clamp(16px, 2.6vw, 40px); font-weight: 600; }
+.top nav a:hover { color: var(--yellow); }
+p { text-wrap: pretty; }
+.name { font: 650 1.75rem/1 'Reem Kufi Variable', sans-serif; letter-spacing: -.02em; }
+
+section { padding: 0 var(--gutter); }
+.hero { min-height: calc(100svh - 76px); display: grid; align-content: end; gap: 26px; padding-bottom: calc(17svh + 40px); }
+.hero .fly { right: 0; top: -1svh; width: min(76vw, 130svh); height: 64svh; }
+.hero .guide { left: 8vw; top: 3svh; width: 16svh; height: 16svh; }
+.town { left: 0; right: 0; bottom: 0; height: 17svh; }
+.lede { display: flex; gap: 24px 40px; align-items: center; }
+.lede p { font-size: 1.25rem; line-height: 1.42; max-width: 33rem; }
+.cta { display: inline-block; flex: none; white-space: nowrap; padding: .85rem 1.6rem .95rem; background: var(--yellow); color: var(--deep); font-weight: 700; text-decoration: none; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 0 100%); padding-right: 2.5rem; transition: background .2s; }
+.cta:hover { background: #fff3b0; }
+.cta:focus-visible { clip-path: none; }
+
+section + section { margin-top: clamp(140px, 24vh, 280px); }
+.signs { display: grid; grid-template-columns: 1fr minmax(0, min(41rem, 46vw)); gap: 5vw; min-height: 86svh; align-items: center; }
+.signs > div { grid-column: 2; }
+.signs .fly { left: -10vw; top: 10%; width: min(60vw, 110svh); height: 76%; }
+.signs p { margin-top: 1.3rem; max-width: 34rem; }
+.signs dl { margin-top: 2rem; display: grid; gap: 9px; }
+.signs dl div { display: grid; grid-template-columns: minmax(0, 1fr) clamp(5.4rem, 14vw, 13rem) 2.4rem; gap: 16px; align-items: center; }
+.signs dt { font-weight: 500; }
+/* Each sign is a point of the star, as long as it is worth. */
+.signs .ray { height: 19px; width: calc(var(--worth) * 100%); background: linear-gradient(var(--yellow) 50%, #e2900f 50%); clip-path: polygon(0 0, 100% 50%, 0 100%); transform-origin: 0 50%; }
+.signs dd { margin: 0; font-weight: 700; color: var(--yellow); font-variant-numeric: tabular-nums; text-align: right; }
+.signs dd.long { grid-column: 2 / -1; }
+.signs dd:empty { display: none; }
+
+.try { display: grid; grid-template-columns: minmax(0, 40rem) minmax(0, 1fr); gap: 4vw; min-height: 100svh; align-items: center; }
+.try [data-tester], .result { max-width: 35rem; }
+.scene { position: relative; align-self: stretch; }
+.scene .ball { right: 3%; top: 4%; width: min(35vw, 60svh); height: min(35vw, 60svh); }
+.scene .fly { left: 0; bottom: 5%; width: min(38vw, 62svh); height: 45svh; }
+[data-tester] { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 2rem; }
+.field { display: grid; gap: 6px; align-content: start; }
+.field.text, .samples { grid-column: 1 / -1; }
+.field label { font-weight: 600; }
+textarea, select { width: 100%; min-height: 54px; padding: .75rem 1rem; background-color: var(--deep); border: 2px solid #7f93dc; border-radius: 0; color: var(--pale); }
+textarea { height: 92px; resize: vertical; }
+.samples { display: flex; flex-wrap: wrap; gap: 8px; }
+.samples button { min-height: 44px; padding: .3rem 1rem .4rem; background: none; border: 2px solid #7f93dc; font-weight: 600; }
+.samples button:hover { border-color: var(--yellow); color: var(--yellow); }
+.samples button[aria-pressed='true'] { background: var(--pale); color: var(--deep); border-color: var(--pale); }
+.result { margin-top: 1.8rem; min-height: 10.4rem; }
+.result h3 { font: 600 2.4rem/1 'Reem Kufi Variable', sans-serif; word-spacing: .1em; letter-spacing: -.02em; color: var(--yellow); }
+.result p { margin-top: .5rem; }
+.result ul { margin-top: .7rem; color: var(--soft); }
+
+.host h2 { max-width: 13em; }
+.host ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 70px); margin-top: 2.5rem; }
+.choir { display: block; position: relative; height: clamp(300px, 34vw, 540px); margin-bottom: 14px; }
+.choir > i { inset: 6% 0; }
+.choir.three > :nth-child(1) { inset: -4% 34% 56% -4%; }
+.choir.three > :nth-child(2) { inset: 24% 0 24% 27%; }
+.choir.three > :nth-child(3) { inset: 53% 34% 1% -4%; }
+.host li p { margin-top: .5rem; max-width: 25rem; }
+
+.keep { min-height: 118svh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 33rem); gap: 30px 5vw; align-content: start; }
+.keep p { margin-top: 1.3rem; max-width: 33rem; }
+.keep .hill { left: 0; right: 0; bottom: 0; height: 40svh; }
+.keep .fly { left: 45%; bottom: 25svh; width: min(36vw, 62svh); height: 42svh; }
+.alert { grid-row: 1 / 3; grid-column: 2; background: var(--pale); color: var(--deep); padding: clamp(22px, 2.6vw, 38px); align-self: start; }
+.alert p { margin: 0; }
+.said { font: 600 2rem/1.08 'Reem Kufi Variable', sans-serif; word-spacing: .1em; letter-spacing: -.02em; margin: .8rem 0 1rem !important; }
+.alert[data-state='deleted'] .said { opacity: .5; text-decoration: line-through; text-decoration-thickness: 3px; }
+[data-actions] { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1rem; }
+[data-actions] button { min-height: 52px; padding: .4rem 1.3rem .5rem; border: 2px solid var(--deep); background: none; font-weight: 700; }
+[data-actions] .main { background: var(--deep); color: var(--pale); }
+[data-actions] button:hover { background: var(--yellow); color: var(--deep); }
+.alert :focus-visible { outline-color: var(--deep); }
+
+/* The star behind the town grows until it fills the last page. */
+.last { min-height: 100svh; padding-top: clamp(40px, 7svh, 90px); padding-bottom: calc(max(28svh, 22vw) + 30px); display: grid; align-content: space-between; gap: 40px; color: var(--deep); font-weight: 560; }
+section + .last { margin-top: 0; }
+.last h2, .last > div { opacity: var(--day, 1); }
+.last h2 { color: var(--deep); font-size: clamp(3.6rem, 11vw, 12rem); line-height: .86; max-width: 6.4em; }
+.last > div { display: grid; grid-template-columns: repeat(2, minmax(0, 26rem)) 1fr; gap: 24px 4vw; align-items: end; }
+.last .cta { justify-self: end; background: var(--deep); color: var(--pale); }
+.last .cta:hover { background: #2747a6; }
+.last .fly { right: 1vw; top: 3svh; width: min(46vw, 80svh); height: 46svh; }
+.last .town { height: 24svh; }
+.last :focus-visible { outline-color: var(--deep); }
+.no-webgl .last { background: var(--yellow); }
+.no-webgl .last, .no-webgl .hero { padding-bottom: 60px; }
+
+@media (min-width: 901px) and (max-height: 760px) {
+  h1 { font-size: 12vw; }
+  .hero { gap: 16px; padding-bottom: calc(17svh + 26px); }
+  .lede p { font-size: 1.0625rem; max-width: 34vw; }
+}
+@media (max-width: 900px) {
+  body { font-size: 1.125rem; }
+  .hero { gap: 20px; padding-bottom: calc(13svh + 26px); }
+  .lede { display: grid; justify-items: start; }
+  .hero .fly { left: -2vw; right: -2vw; width: auto; top: -20px; height: 32svh; }
+  .hero .guide { left: 4vw; top: 0; width: 58px; height: 58px; }
+  .hero .town { height: 13svh; }
+  h1 { font-size: 22vw; }
+  .signs, .try, .keep, .last > div { grid-template-columns: minmax(0, 1fr); }
+  .signs { --room: clamp(310px, 50vw, 430px); padding-top: calc(var(--room) + 20px); }
+  .signs > div { grid-column: 1; }
+  .signs .fly { left: -14vw; width: 104vw; top: 0; height: var(--room); }
+  .scene { height: clamp(410px, 74vw, 600px); order: -1; }
+  .scene .ball { right: 0; top: 0; width: clamp(210px, 40vw, 330px); height: clamp(210px, 40vw, 330px); }
+  .scene .fly { left: -4vw; bottom: 0; width: clamp(280px, 56vw, 460px); height: clamp(230px, 44vw, 370px); }
+  .keep { min-height: 0; padding-bottom: 620px; }
+  .alert { grid-row: auto; grid-column: 1; }
+  .keep .hill { height: 330px; }
+  .keep .fly { left: 28%; width: 270px; height: 240px; bottom: 300px; }
+  .last { padding-top: 290px; }
+  .last .fly { left: -4vw; right: -8vw; width: auto; top: 20px; height: 250px; }
+  .last .cta { justify-self: start; }
+}
+@media (max-width: 620px) {
+  .top nav a:not(:last-child) { display: none; }
+  .signs dl div { gap: 10px; grid-template-columns: minmax(0, 1fr) 5.4rem 2.2rem; }
+  .host ul { grid-template-columns: minmax(0, 1fr); gap: 56px; }
+  .choir { height: 260px; margin-bottom: 30px; }
+  .choir.three { height: 330px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

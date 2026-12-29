@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Tidings</title>
+<meta name="description" content="A herald angel keeps watch over your Discord channels and tells staff about scams within five seconds.">
+<meta name="theme-color" content="#0b1b52">
+<script type="module" src="/src/designs/tidings.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <header class="top"><a class="name" href="#main">Herald</a><nav><a href="#star">Try a post</a><a href="#setup">Set up</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+
+  <section class="hero">
+    <i class="guide" data-star></i>
+    <i class="fly" data-angel="1,0,0,0"></i>
+    <h1>Fear not</h1>
+    <div class="lede">
+      <p>Herald keeps watch over the Discord channels you choose, by night and by day. When a scam slips in, your staff hear about it within five seconds.</p>
+      <a class="cta" href="#setup">Set up Herald</a>
+    </div>
+    <i class="town" data-town="1.15"></i>
+  </section>
+
+  <section class="signs" aria-labelledby="signs-title">
+    <i class="fly" data-angel=".72,-6,1,0"></i>
+    <div>
+      <h2 id="signs-title">These are the signs</h2>
+      <p>Each one is worth a fixed number of points, and Herald adds them up. There is no AI, so the same post always gets the same answer.</p>
+      <dl></dl>
+    </div>
+  </section>
+
+  <section class="try" id="star" aria-labelledby="star-title">
+    <div>
+      <h2 id="star-title">Every sign grows the star</h2>
+      <div data-tester></div>
+      <div class="result" aria-live="polite"></div>
+    </div>
+    <div class="scene"><i class="ball" data-ball></i><i class="fly" data-angel="0,60,0,0"></i></div>
+  </section>
+
+  <section class="host" aria-labelledby="host-title">
+    <h2 id="host-title">The worse the news, the more trumpets</h2>
+    <ul>
+      <li><i class="choir"><i data-host="0,58,0,0"></i></i><h3>Low, from 25 points</h3><p>No trumpet. Herald lists it once a day at 6 pm Pacific, and nobody is pinged.</p></li>
+      <li><i class="choir"><i data-host="1,0,0,0"></i></i><h3>Medium, from 45</h3><p>One trumpet. Herald posts in your staff channel and pings the media team.</p></li>
+      <li><i class="choir three"><i data-host="1,0,0,0"></i><i class="fly" data-angel="1,0,0,0"></i><i data-host="1,0,0,0"></i></i><h3>High, from 75</h3><p>Three at once: staff, media, and Telegram. After 10 minutes with no answer, Herald pings your admins too.</p></li>
+    </ul>
+  </section>
+
+  <section class="keep" aria-labelledby="keep-title">
+    <div>
+      <h2 id="keep-title">You are the shepherd</h2>
+      <p>Herald only points out the wolf. It never deletes a post by itself. Copies of the same post make one alert, and only one person can take it.</p>
+    </div>
+    <div class="alert">
+      <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+      <p class="said">Giving away my MacBook for free, dm me</p>
+      <p data-status></p>
+      <div data-actions></div>
+    </div>
+    <i class="fly" data-angel=".9,42,0,0"></i>
+    <i class="hill" data-flock></i>
+  </section>
+
+  <section class="last" id="setup" aria-labelledby="setup-title">
+    <h2 id="setup-title">Peace on your server</h2>
+    <i class="fly" data-angel="1,-4,0,0"></i>
+    <div>
+      <p>Herald runs on one small Linux machine that you control. It starts in trial mode, posting alerts but pinging nobody. Flagged posts are deleted after 30 days, and the rest are never stored.</p>
+      <p>It can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment.</p>
+      <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+    </div>
+    <i class="town" data-town=".75"></i>
+  </section>
+</main>
+</body>
+</html>
