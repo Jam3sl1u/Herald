@@ -1,5 +1,6 @@
 import { MessageFlags, type ButtonInteraction, type GuildMember } from 'discord.js';
 import { button, buttonRow, type Alerts } from './alerts.js';
+import { log } from './log.js';
 import type { Alert, Store } from './store.js';
 
 type Click = ButtonInteraction<'cached'>;
@@ -63,7 +64,8 @@ export class Actions {
     if (!this.isAdmin(click.user.id)) return this.tell(click, 'Only the admin list can do that.');
     const done = action === 'release' ? this.store.handBack(alert.id, owner) : this.store.takeOver(alert.id, owner, click.user.id);
     const result = !done ? 'That changed while you were choosing. Please check the alert.' : action === 'release' ? 'Handed back.' : 'It\'s yours.';
-    await click.editReply({ content: result, components: [] });
+    // Failing to answer must not stop the alert from being updated.
+    await click.editReply({ content: result, components: [] }).catch(error => log.error('Answering a click', error));
     await this.alerts.sync(alert.id);
   }
 }
