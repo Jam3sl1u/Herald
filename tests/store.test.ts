@@ -221,3 +221,12 @@ describe('the database file', () => {
     assert.equal(store.alertForMessage('1'), null);
   });
 });
+
+test('a flagged old message counts from when it was posted, not from when it was flagged', () => {
+  const store = new Store(':memory:');
+  const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 28);
+  store.createAlert({ authorId: 'sam', authorName: 'Sam', content: 'x', fingerprint: 'hash', level: 'low', score: 0, reasons: [], joinedAt: null, flaggedBy: 'ann', createdAt: NOW },
+    [{ messageId: '1', channelId: 'rides', at: NOW - 3 * DAY }, { messageId: '2', channelId: 'rides', at: NOW - 2 * DAY }]);
+  assert.equal(store.recentAlert('sam', 'hash', NOW - DAY), null);
+  assert.equal(store.recentAlert('sam', 'hash', NOW - 2 * DAY)?.lastCopyAt, NOW - 2 * DAY);
+});
