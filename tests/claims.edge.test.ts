@@ -131,3 +131,21 @@ test('losing a staff role takes effect on the next click', async t => {
   await fake.click(helper, post, MINE);
   assert.equal(store.alert(1)!.status, 'open');
 });
+
+for (const choice of ['Take it over', BACK]) {
+  test(`"${choice}" still updates the alert when Herald can't answer the admin`, async t => {
+    const world = await watchedServer(t, { expectErrors: true });
+    const { fake, store, bot, sam, helper, rides } = world;
+    const admin = fake.member('Admin');
+    store.set('admins', [admin.id]);
+    const { post } = await flag(world, sam, rides, HIGH);
+    await fake.click(helper, post, MINE);
+    await settled(fake, bot);
+    const ask = await fake.click(admin, post, BACK);
+    fake.fail('PATCH', /webhooks/, 500, 0, 1);
+    await fake.click(admin, ask.followUps[0], choice).catch(() => undefined);
+    await settled(fake, bot);
+    assert.equal(store.alert(1)!.claimedBy, choice === BACK ? null : admin.id);
+    assert.equal(JSON.stringify(post.embeds).includes(helper.id), false);
+  });
+}

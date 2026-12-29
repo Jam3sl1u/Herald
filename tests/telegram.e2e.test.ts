@@ -50,6 +50,20 @@ describe('the real program', { concurrency: 3 }, () => {
     assert.equal(telegram.delivered.length, 1);
   });
 
+  test('stops cleanly while Telegram never answers', async t => {
+    const { fake, program, admin, sam, rides, telegram, waitForAlerts } = await setup(t, { expectErrors: true });
+    await fake.command(admin, 'trial', { mode: 'off' });
+    telegram.next.push('never');
+    fake.post(sam, rides, SCAM);
+    await waitForAlerts(1);
+    await until(() => telegram.received.length === 1, 'the first try');
+    const started = Date.now();
+    await program.stop();
+    assert.ok(Date.now() - started < 9000);
+    await program.start();
+    await until(() => telegram.delivered.length === 1, 'the message');
+  });
+
   test('works without Telegram when it is not set up', async t => {
     const { fake, admin, sam, rides, waitForAlerts } = await watchingProgram(t);
     await fake.command(admin, 'trial', { mode: 'off' });

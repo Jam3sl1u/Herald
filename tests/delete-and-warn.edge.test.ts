@@ -147,3 +147,20 @@ test('confirming an old question after an admin took the alert over does nothing
   assert.deepEqual([left(), sam.dms.length], [2, 0]);
   assert.match(result.text, /already taking care/);
 });
+
+test('the warning names the channel, not the title the member gave a thread', async t => {
+  const world = await watchedServer(t);
+  const { fake, bot, sam, helper, rides } = world;
+  const thread = fake.thread(rides, 'bad words by discord-nitro');
+  const other = fake.thread(rides, 'another title');
+  await fake.delivered();
+  for (const id of [thread, other]) fake.post(sam, id, TEXT);
+  await settled(fake, bot);
+  const [post] = alertsIn(fake, world.staff);
+  assert.match(JSON.stringify(post.embeds), /bad words by discord-nitro/, 'staff see the title');
+  const ask = await fake.click(helper, post, DELETE);
+  await fake.click(helper, ask.followUps[0], YES);
+  await until(() => sam.dms.length, 'the warning');
+  assert.match(sam.dms[0].content, /your message in \*\*#rides\*\* because/);
+  assert.doesNotMatch(sam.dms[0].content, /title|nitro/);
+});

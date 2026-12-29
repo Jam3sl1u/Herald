@@ -1,8 +1,8 @@
 export const REPEAT_WINDOW_MS = 10 * 60_000;
 const SWEEP_EVERY_MS = 60_000;
 
-/** Where and when one copy was posted. `at` is the message's own time, not when Herald saw it. */
-export type Copy = { messageId: string; channelId: string; at: number };
+/** Where and when one copy was posted, and when it was deleted, if it was. `at` is the message's own time, not when Herald saw it. */
+export type Copy = { messageId: string; channelId: string; at: number; removedAt?: number | null };
 export type Repeats = { channels: number; copiesInChannel: number; copies: Copy[] };
 
 /** Remembers who posted what in the last 10 minutes. Holds fingerprints and IDs, never message text. */
@@ -29,6 +29,14 @@ export class RepeatTracker {
       copies: recent,
     };
   }
+
+  /** Notes that a message was deleted. It still counts as a repeat. */
+  removed(messageId: string, at: number) {
+    const copy = this.copies.get(this.keys.get(messageId) ?? '')?.find(copy => copy.messageId === messageId);
+    if (copy) copy.removedAt = at;
+  }
+  /** Remembered messages in a channel. */
+  messagesIn(channelId: string) { return [...this.copies.values()].flat().filter(copy => copy.channelId === channelId).map(copy => copy.messageId); }
 
   private forget(messageId: string) {
     const key = this.keys.get(messageId);
