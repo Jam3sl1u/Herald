@@ -163,7 +163,7 @@ export class Store {
 
   /** Alerts for the same person before this one. Alerts are kept for 30 days. */
   earlierAlerts(id: number): number {
-    return this.db.prepare('SELECT count(*) FROM alerts WHERE id < ? AND author_id = (SELECT author_id FROM alerts WHERE id = ?)').pluck().get(id, id) as number;
+    return this.db.prepare('SELECT count(*) FROM alerts WHERE id < ? AND content IS NOT NULL AND author_id = (SELECT author_id FROM alerts WHERE id = ?)').pluck().get(id, id) as number;
   }
 
   // The staff post
@@ -190,7 +190,11 @@ export class Store {
   expired(before: number, withCleared: boolean) {
     return this.db.prepare('SELECT id FROM alerts WHERE created_at < ? AND (content IS NOT NULL OR ?) ORDER BY id').pluck().all(before, withCleared ? 1 : 0) as number[];
   }
-  clear(id: number) { this.run('UPDATE alerts SET content = NULL, author_name = NULL, dirty = 0 WHERE id = ?', id); }
+  /** Empties an alert until its post can be updated. Its messages count as new again, and nothing more is sent about it. */
+  clear(id: number) {
+    this.run('UPDATE alerts SET content = NULL, author_name = NULL, dirty = 0, telegram = NULL WHERE id = ?', id);
+    this.run('DELETE FROM alert_messages WHERE alert_id = ?', id);
+  }
   remove(id: number) { this.run('DELETE FROM alerts WHERE id = ?', id); }
   /** Empties the database's log file, which can still hold old text. */
   emptyLog() { this.db.pragma('wal_checkpoint(TRUNCATE)'); }
@@ -199,10 +203,10 @@ export class Store {
 
   /** Marks high alerts that nobody has taken since `before`, and returns them. Each alert is returned once. */
   escalate(before: number, now: number) {
-    return this.db.prepare(`UPDATE alerts SET escalated_at = ? WHERE level = 'high' AND status = 'open' AND flagged_by IS NULL AND escalated_at IS NULL AND high_since <= ? RETURNING id`).pluck().all(now, before) as number[];
+    return this.db.prepare(`UPDATE alerts SET escalated_at = ? WHERE level = 'high' AND status = 'open' AND flagged_by IS NULL AND content IS NOT NULL AND escalated_at IS NULL AND high_since <= ? RETURNING id`).pluck().all(now, before) as number[];
   }
   /** Marked alerts whose ping hasn't got through, unless someone has them now. */
-  backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
+  backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND content IS NOT NULL AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
   /** Also used in trial mode, so that ending the trial doesn't ping about old alerts. */
   backupPinged(id: number, now: number) { this.run('UPDATE alerts SET escalated_at = coalesce(escalated_at, ?), backup_pinged_at = ? WHERE id = ?', now, now, id); }
 

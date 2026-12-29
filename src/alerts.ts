@@ -89,14 +89,21 @@ export class Alerts {
     if (failed.length) log.error(`Posting ${plural(failed.length, 'alert')}`, failed[0]);
   }
 
+  /** Clears the text of alerts older than 30 days. Returns how many there were. */
+  clearOld() {
+    const ids = this.store.expired(this.now() - KEEP_MS, false);
+    for (const id of ids) this.store.clear(id);
+    if (ids.length) this.store.emptyLog();
+    return ids.length;
+  }
+
   /** Removes alerts older than 30 days, here and in the staff channel. Posts that can't be changed are tried again daily. */
   expireOld() {
     const now = this.now();
     const retry = now - this.store.get('lastCleanup') >= DAY;
     const ids = this.store.expired(now - KEEP_MS, retry);
     // Text goes first, so a problem with Discord can't keep it here.
-    for (const id of ids) this.store.clear(id);
-    if (ids.length) this.store.emptyLog();
+    this.clearOld();
     if (retry) this.store.set('lastCleanup', now);
     // In the background, because Discord allows few edits at a time and the other jobs shouldn't wait.
     void this.inTurn('cleanup', async () => {
