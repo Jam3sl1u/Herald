@@ -17,11 +17,13 @@
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^6.0.1",
+    "@fontsource-variable/assistant": "^6.0.0",
     "@fontsource-variable/gabarito": "^6.0.0",
     "@fontsource-variable/geologica": "^6.0.1",
     "@fontsource-variable/grenze-gotisch": "^6.0.1",
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource-variable/piazzolla": "^6.0.2",
+    "@fontsource-variable/reem-kufi": "^6.0.1",
     "@fontsource-variable/sofia-sans": "^6.0.0",
     "@fontsource-variable/special-gothic": "^6.0.0",
     "@fontsource-variable/texturina": "^6.0.1",
