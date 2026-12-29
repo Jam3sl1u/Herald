@@ -5,7 +5,7 @@ import { chromium, DESIGNS, GL, serve } from './browser.ts';
 
 const PLACES: Record<string, number[]> = {
   counterfeit: [0, .18, .33, .62, 1], counterweight: [0, .16, .45, .6, 1], blazon: [0, .14, .42, .56, 1], pneumatic: [0, .2, .4, .62, 1], 'night-watch': [0, .12, .45, .72, 1],
-  tidings: [0, .21, .6, .825, 1], 'true-colors': [0, .2, .4, .62, 1], 'marble-run': [0, .2, .37, .56, 1], lantern: [0, .2, .4, .62, 1],
+  tidings: [0, .21, .6, .825, 1], 'true-colors': [0, .2, .4, .62, 1], 'marble-run': [0, .2, .37, .56, 1], lantern: [0, .2, .4, .62, 1], vigil: [0, .135, .275, .693, 1],
 };
 const wanted = process.argv.length > 2 ? process.argv.slice(2) : DESIGNS;
 mkdirSync('public/previews', { recursive: true });

@@ -11,6 +11,7 @@ const DESIGNS: Design[] = [
   { id: 'true-colors', name: 'True colors', font: "680 2.1rem 'Texturina Variable'", from: 'Counterfeit and Blazon', idea: 'Shields engraved in one ink, where every line pattern stands for a color. Move the lamp over them to see it.', made: 'three.js engraving shader, GSAP, Lenis' },
   { id: 'marble-run', name: 'Marble run', font: "400 1.8rem 'Special Gothic Expanded One'", from: 'Pneumatic and Counterweight', idea: 'The page is the machine. Marbles sized by risk roll along the headings, and a sorter drops each one where it belongs.', made: 'Matter.js physics, three.js, GSAP, Lenis' },
   { id: 'lantern', name: 'Lantern', font: "680 2.1rem 'Geologica Variable'", from: 'Night watch and Counterfeit', idea: "A dark wall of carved posts. Carry a lantern along it, and the scams turn out to be fool's gold.", made: 'three.js, postprocessing bloom, GSAP, Lenis' },
+  { id: 'vigil', name: 'Vigil', font: "600 2.1rem 'Reem Kufi Variable'", from: 'Night watch and Tidings', idea: 'One night over a paper town. The angel holds a scroll for each channel, four copies of a scam go into its trumpet, and one call comes out. The moon keeps time.', made: 'three.js paper scrolls, GSAP, Lenis' },
 ];
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -33,7 +34,7 @@ function route() {
   if (open && viewer.hidden) place = scrollY;
   viewer.hidden = !open;
   list.hidden = open;
-  document.title = open ? `${DESIGNS[at].name}, a look for Herald` : 'Nine looks for Herald';
+  document.title = open ? `${DESIGNS[at].name}, a look for Herald` : 'Ten looks for Herald';
   if (!open) { frame.removeAttribute('src'); scrollTo(0, place); return; }
   const { id, name, from } = DESIGNS[at];
   const near = (step: number) => `#${DESIGNS[(at + step + DESIGNS.length) % DESIGNS.length].id}`;

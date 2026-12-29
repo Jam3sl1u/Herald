@@ -51,8 +51,8 @@ async function design(name: string, mode: string) {
   await fits();
   await clear();
 
-  // The tester runs the bot's rules. A harmless post and a risky one must read differently. Night watch tells a story instead.
-  if (name !== 'night-watch') {
+  // The tester runs the bot's rules. A harmless post and a risky one must read differently. Night watch and Vigil tell a story instead.
+  if (!['night-watch', 'vigil'].includes(name)) {
     const text = tab.locator('[data-tester] textarea');
     const result = tab.locator('[aria-live]').first();
     await text.focus();
@@ -103,11 +103,11 @@ async function gallery() {
   assert.equal(await tab.locator('#list').isVisible(), false);
   assert.equal(await frame.locator('a[href^="https://github.com"]').first().getAttribute('target'), '_blank');
   await enter(tab.locator('.before'));
-  await shows('Lantern'); // Previous wraps around.
+  await shows('Vigil'); // Previous wraps around.
   await enter(tab.locator('.after'));
   await shows('Counterfeit');
   await tab.goBack();
-  await shows('Lantern'); // Back undoes one step.
+  await shows('Vigil'); // Back undoes one step.
   await enter(tab.locator('.all'));
   await tab.locator('#list').waitFor();
   assert.deepEqual(problems, []);

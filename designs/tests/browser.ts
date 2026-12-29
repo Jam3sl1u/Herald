@@ -8,7 +8,7 @@ export { chromium, devices };
 /** Draws 3D without a graphics card, as on a test server. */
 export const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
-export const DESIGNS = ['counterfeit', 'counterweight', 'blazon', 'pneumatic', 'night-watch', 'tidings', 'true-colors', 'marble-run', 'lantern'];
+export const DESIGNS = ['counterfeit', 'counterweight', 'blazon', 'pneumatic', 'night-watch', 'tidings', 'true-colors', 'marble-run', 'lantern', 'vigil'];
 
 /** Serves the built pages on a free port. */
 export async function serve() {
