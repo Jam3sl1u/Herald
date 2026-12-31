@@ -4,7 +4,8 @@ export type Config = {
   token: string;
   guildId: string;
   dbPath: string;
-  telegram: { token: string; chatId: string } | null;
+  /** `api` is only for tests. */
+  telegram: { token: string; chatId: string; api?: string } | null;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {

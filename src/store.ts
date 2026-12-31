@@ -32,7 +32,9 @@ export type Alert = {
   telegramTries: number;
   telegramNextAt: number | null;
   highSince: number | null;
+  /** When nobody had taken it in time, and when the ping about that got through. */
   escalatedAt: number | null;
+  backupPingedAt: number | null;
   createdAt: number;
   lastCopyAt: number;
 };
@@ -50,8 +52,10 @@ export type Settings = {
   trial: boolean;
   /** When Herald was last connected and up to date. */
   lastSeenAt: number | null;
+  /** How the last Telegram message went. `error` is null when it worked. */
+  lastTelegram: { at: number; error: string | null } | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null, lastTelegram: null };
 
 /** Stands before the newer text in an edited alert. */
 export const EDITED_TO = '\n\n[edited to]\n';
@@ -164,7 +168,34 @@ export class Store {
   }
   synced(id: number, announced: Level, changed = false) { this.run('UPDATE alerts SET pinged_level = ?, dirty = ? WHERE id = ?', announced, changed ? 1 : 0, id); }
   /** Forgets a staff post that someone deleted, so a new one is made. */
-  unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
+  unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL, dirty = 1 WHERE id = ?', id); }
+
+  // Backup ping
+
+  /** Marks high alerts that nobody has taken since `before`, and returns them. Each alert is returned once. */
+  escalate(before: number, now: number) {
+    return this.db.prepare(`UPDATE alerts SET escalated_at = ? WHERE level = 'high' AND status = 'open' AND flagged_by IS NULL AND escalated_at IS NULL AND high_since <= ? RETURNING id`).pluck().all(now, before) as number[];
+  }
+  /** Marked alerts whose ping hasn't got through, unless someone has them now. */
+  backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
+  /** Also used in trial mode, so that ending the trial doesn't ping about old alerts. */
+  backupPinged(id: number, now: number) { this.run('UPDATE alerts SET escalated_at = coalesce(escalated_at, ?), backup_pinged_at = ? WHERE id = ?', now, now, id); }
+
+  /** Forgets every ping still waiting, so that ending the trial doesn't send them. */
+  clearBackupPings(now: number) { this.run('UPDATE alerts SET backup_pinged_at = ? WHERE escalated_at IS NOT NULL AND backup_pinged_at IS NULL', now); }
+
+  // Telegram
+
+  /** Asks for a Telegram message about an alert. */
+  queueTelegram(id: number, at: number) { this.run(`UPDATE alerts SET telegram = 'pending', telegram_tries = 0, telegram_next_at = ? WHERE id = ?`, at, id); }
+  telegramDue(now: number) { return this.db.prepare(`SELECT id FROM alerts WHERE telegram = 'pending' AND telegram_next_at <= ? ORDER BY telegram_next_at, id`).pluck().all(now) as number[]; }
+  /** Records one try. After the last one, the alert says that Telegram failed. */
+  telegramTried(id: number, sent: boolean, nextAt: number) {
+    this.run(`UPDATE alerts SET telegram_tries = telegram_tries + 1, telegram_next_at = ?, telegram = CASE WHEN ? THEN 'sent' WHEN telegram_tries >= 2 THEN 'failed' ELSE 'pending' END WHERE id = ?`, nextAt, sent ? 1 : 0, id);
+    this.run(`UPDATE alerts SET dirty = 1 WHERE id = ? AND telegram = 'failed'`, id);
+  }
+  telegramLater(id: number, at: number) { this.run('UPDATE alerts SET telegram_next_at = ? WHERE id = ?', at, id); }
+  dropTelegram(id: number) { this.run('UPDATE alerts SET telegram = NULL WHERE id = ?', id); }
 
   /** Flagged messages in a channel that still exist as far as Herald knows. */
   messagesIn(channelId: string) { return this.db.prepare('SELECT message_id FROM alert_messages WHERE channel_id = ? AND removed_at IS NULL').pluck().all(channelId) as string[]; }

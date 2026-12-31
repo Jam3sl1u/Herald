@@ -16,4 +16,7 @@ const minute = Number(process.env.TEST_MINUTE_MS ?? 60_000);
 const { setInterval } = globalThis;
 globalThis.setInterval = ((work: () => void, ms: number, ...rest: []) => setInterval(work, ms === 60_000 ? minute : ms, ...rest)) as typeof setInterval;
 
-await run(loadConfig(), { rest: { api: process.argv[2], retries: 0 } });
+const config = loadConfig();
+if (config.telegram) config.telegram.api = process.env.TELEGRAM_API;
+
+await run(config, { rest: { api: process.argv[2], retries: 0 } });

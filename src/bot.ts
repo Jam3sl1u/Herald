@@ -9,6 +9,7 @@ import type { Config } from './config.js';
 import { Jobs } from './jobs.js';
 import { SetupError, log } from './log.js';
 import { Store } from './store.js';
+import { Telegram } from './telegram.js';
 import { Watcher } from './watch.js';
 
 const OVERLAP_MS = 2 * 60_000;
@@ -37,13 +38,15 @@ export class Bot {
 
   /** `now` lets tests move the clock. */
   constructor(readonly config: Config, readonly client: Client, readonly store: Store, private readonly now = Date.now) {
-    this.alerts = new Alerts(client, store, config.guildId);
+    this.alerts = new Alerts(client, store, config.guildId, config.telegram && new Telegram(config.telegram), now);
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
     this.actions = new Actions(client, store, this.alerts, this.watcher, now);
     this.jobs = new Jobs({
       'catching up': () => { if (this.guild) this.watcher.retryGap(this.guild); },
       'saving the time': () => this.saveTime(),
       'posting alerts': () => this.alerts.retry(),
+      'backup pings': () => this.alerts.backupPings(),
+      'sending to Telegram': () => this.alerts.sendTelegrams(),
     });
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
@@ -80,6 +83,7 @@ export class Bot {
     await guild.commands.set(COMMANDS);
     if (this.stopping) return;
     this.jobs.start();
+    void this.tick();
     log.info('Herald is ready.');
   }
 
