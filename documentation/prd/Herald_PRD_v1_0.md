@@ -337,7 +337,7 @@ If Herald stops partway, any `pending` warning becomes `unconfirmed` at the next
 >
 > If you think this was a mistake, please message a staff member in the server. Replies here aren't read.
 
-For harmful-word alerts, the reason is "because it broke our language guidelines" and the second paragraph is left out. If copies were in several channels, name them all.
+For harmful-word alerts, the reason is "because it broke our language guidelines" and the second paragraph is left out. If copies were in several channels, name them all. For a message that staff picked by hand and Herald wouldn't have flagged, the reason is "because it broke the server's rules", also without the second paragraph.
 
 ### Security and privacy
 

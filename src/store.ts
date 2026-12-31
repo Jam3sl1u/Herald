@@ -127,7 +127,7 @@ export class Store {
     return this.db.transaction(() => {
       let added = 0;
       for (const copy of copies) {
-        if (!this.run('INSERT INTO alert_messages (message_id, alert_id, channel_id, posted_at) VALUES (?, ?, ?, ?) ON CONFLICT (message_id) DO NOTHING', copy.messageId, alertId, copy.channelId, copy.at)) continue;
+        if (!this.run('INSERT INTO alert_messages (message_id, alert_id, channel_id, posted_at, removed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (message_id) DO NOTHING', copy.messageId, alertId, copy.channelId, copy.at, copy.removedAt ?? null)) continue;
         this.run('UPDATE alerts SET last_copy_at = max(last_copy_at, ?), dirty = 1 WHERE id = ?', copy.at, alertId);
         added++;
       }
@@ -164,6 +164,9 @@ export class Store {
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL WHERE id = ?', id); }
 
+  /** Flagged messages in a channel that still exist as far as Herald knows. */
+  messagesIn(channelId: string) { return this.db.prepare('SELECT message_id FROM alert_messages WHERE channel_id = ? AND removed_at IS NULL').pluck().all(channelId) as string[]; }
+
   /** Notes that a flagged message no longer exists. Returns its alert the first time, otherwise null. */
   markRemoved(messageId: string, at: number): number | null {
     return this.db.transaction(() => {
@@ -191,6 +194,9 @@ export class Store {
   }
 
   /** Puts an alert back as it was, when not one copy could be deleted. */
+  /** Turns a low alert into one that staff picked by hand, so that it gets a post. */
+  flagByHand(id: number, by: string) { this.run(`UPDATE alerts SET flagged_by = ?, level = 'medium', dirty = 1 WHERE id = ? AND level = 'low'`, by, id); }
+
   undoDelete(id: number) {
     this.run(`UPDATE alerts SET status = iif(claimed_by IS NULL, 'open', 'claimed'), deleted_by = NULL, deleted_at = NULL, warning = NULL, dirty = 1 WHERE id = ? AND status = 'deleted'`, id);
   }

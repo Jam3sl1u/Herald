@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, ChannelSelectMenuBuilder, ChannelType, MessageFlags, PermissionFlagsBits, PermissionsBitField, RoleSelectMenuBuilder, SlashCommandBuilder, UserSelectMenuBuilder, escapeMarkdown,
+  ActionRowBuilder, ApplicationCommandType, ChannelSelectMenuBuilder, ChannelType, ContextMenuCommandBuilder, MessageFlags, PermissionFlagsBits, PermissionsBitField, RoleSelectMenuBuilder, SlashCommandBuilder, UserSelectMenuBuilder, escapeMarkdown,
   type AnySelectMenuInteraction, type ChatInputCommandInteraction, type Guild, type GuildBasedChannel, type MessageActionRowComponentBuilder, type PermissionResolvable,
 } from 'discord.js';
 import { cleanText } from './clean.js';
@@ -35,6 +35,8 @@ export const COMMANDS = [
     .addSubcommand(s => s.setName('trial').setDescription('See or change trial mode, which posts alerts without pinging anyone')
       .addStringOption(o => o.setName('mode').setDescription('Leave out to see the current mode').addChoices({ name: 'On', value: 'on' }, { name: 'Off', value: 'off' })))
     .addSubcommand(s => s.setName('status').setDescription('Show what is set up and what needs fixing')),
+  // Anyone can see this one, because staff and media may not have a permission in common. Herald checks who clicked.
+  new ContextMenuCommandBuilder().setName('Delete and warn').setType(ApplicationCommandType.Message),
 ].map(command => command.toJSON());
 
 const WATCHABLE = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum] as const;
