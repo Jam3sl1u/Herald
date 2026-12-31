@@ -409,6 +409,14 @@ export class FakeDiscord {
       return member && !member.left ? this.memberWithUser(member) : new ApiError(404, 10007);
     }
     if ((m = match('POST', /^\/channels\/(\d+)\/messages$/))) {
+      const recipient = this.members.get(m[1].slice(0, -1));
+      if (recipient) {
+        if (recipient.left) return new ApiError(403, 50278);
+        if (recipient.dmsOff) return new ApiError(403, 50007);
+        const repeat = body.enforce_nonce && recipient.dms.find(dm => dm.nonce === body.nonce);
+        if (!repeat) recipient.dms.push(body);
+        return { ...this.blankMessage(m[1]), ...body };
+      }
       if (!this.channels.has(m[1]) && !this.threads.has(m[1])) return new ApiError(404, 10003);
       const problem = this.invalid(body);
       if (problem) return new ApiError(400, 50035, problem);
@@ -419,6 +427,15 @@ export class FakeDiscord {
       this.messages.get(m[1])!.set(message.id, message);
       this.dispatch('MESSAGE_CREATE', { ...message, guild_id: GUILD_ID });
       return message;
+    }
+    if ((m = match('DELETE', /^\/channels\/(\d+)\/messages\/(\d+)$/))) {
+      if (!this.messages.get(m[1])?.has(m[2])) return new ApiError(404, 10008);
+      this.remove(m[2]);
+      return null;
+    }
+    if (match('POST', /^\/users\/@me\/channels$/)) {
+      const member = this.members.get(body.recipient_id)!;
+      return { id: `${member.id}1`, type: 1, recipients: [this.user(member.id, member.name)], last_message_id: null };
     }
     if ((m = match('PATCH', /^\/channels\/(\d+)\/messages\/(\d+)$/))) {
       const message = this.messages.get(m[1])?.get(m[2]);

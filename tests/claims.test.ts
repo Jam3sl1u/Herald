@@ -6,18 +6,19 @@ import { alertsIn, flag, settled, watchedServer } from './harness.js';
 const HIGH = 'free nitro https://dlscord-gift.com/x';
 const MINE = "I'll take care of it";
 const BACK = 'Hand it back';
+const DELETE = 'Delete and warn';
 const button = (post: any, label: string) => post.components.flatMap((row: any) => row.components).find((b: any) => b.label === label).custom_id;
 
 test('claiming shows who has it and offers to hand it back', async t => {
   const world = await watchedServer(t);
   const { fake, store, sam, helper, rides, bot } = world;
   const { post, messageId } = await flag(world, sam, rides, HIGH);
-  assert.deepEqual(labels(post), [MINE, 'Open message']);
+  assert.deepEqual(labels(post), [DELETE, MINE, 'Open message']);
   await fake.click(helper, post, MINE);
   await settled(fake, bot);
   assert.equal(store.alert(1)!.claimedBy, helper.id);
   assert.match(JSON.stringify(post.embeds), new RegExp(`<@${helper.id}> is taking care of this`));
-  assert.deepEqual(labels(post), [BACK, 'Open message']);
+  assert.deepEqual(labels(post), [DELETE, BACK, 'Open message']);
   assert.ok(fake.messagesIn(rides).some(m => m.id === messageId), 'the message must stay');
 });
 
@@ -30,7 +31,7 @@ test('handing it back lets someone else claim it', async t => {
   await settled(fake, bot);
   assert.equal(store.alert(1)!.status, 'open');
   assert.doesNotMatch(JSON.stringify(post.embeds), /taking care/);
-  assert.deepEqual(labels(post), [MINE, 'Open message']);
+  assert.deepEqual(labels(post), [DELETE, MINE, 'Open message']);
   const media = fake.member('Media', { roles: [mediaRole] });
   await fake.click(media, post, MINE);
   assert.equal(store.alert(1)!.claimedBy, media.id);

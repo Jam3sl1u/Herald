@@ -32,7 +32,7 @@ export class Bot {
   constructor(readonly config: Config, readonly client: Client, readonly store: Store, now = Date.now) {
     this.alerts = new Alerts(client, store, config.guildId);
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
-    this.actions = new Actions(store, this.alerts);
+    this.actions = new Actions(client, store, this.alerts, now);
     this.jobs = new Jobs({ 'posting alerts': () => this.alerts.retry() });
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
@@ -47,6 +47,7 @@ export class Bot {
 
   /** Resolves once Herald is connected, has found its server and has registered its commands. */
   async start() {
+    this.store.closeUnfinishedWarnings();
     const ready = new Promise<void>(resolve => this.client.once(Events.ClientReady, () => resolve()));
     await this.client.login(this.config.token);
     await ready;

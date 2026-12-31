@@ -1,13 +1,15 @@
-import { MessageFlags, type ButtonInteraction, type GuildMember } from 'discord.js';
-import { button, buttonRow, type Alerts } from './alerts.js';
+import { MessageFlags, Routes, type ButtonInteraction, type Client, type GuildMember } from 'discord.js';
+import { button, buttonRow, isGone, type Alerts } from './alerts.js';
 import { log } from './log.js';
 import type { Alert, Store } from './store.js';
+import { plural } from './text.js';
+import { sendWarning, warningText } from './warning.js';
 
 type Click = ButtonInteraction<'cached'>;
 
 /** Handles the buttons on alerts. Access is checked on every click, against the current settings. */
 export class Actions {
-  constructor(private readonly store: Store, private readonly alerts: Alerts) {}
+  constructor(private readonly client: Client, private readonly store: Store, private readonly alerts: Alerts, private readonly now: () => number) {}
 
   async button(click: Click) {
     const [area, action, id, about] = click.customId.split(':');
@@ -20,6 +22,9 @@ export class Actions {
     switch (action) {
       case 'claim': return this.claim(click, alert);
       case 'back': return this.handBack(click, alert);
+      case 'delete': return this.askToDelete(click, alert);
+      case 'confirm': return this.deleteAndWarn(click, alert);
+      case 'cancel': return this.close(click, 'Canceled. Nothing was deleted.');
       case 'take-over':
       case 'release': return this.settleClaim(click, alert, action, about);
     }
@@ -64,8 +69,57 @@ export class Actions {
     if (!this.isAdmin(click.user.id)) return this.tell(click, 'Only the admin list can do that.');
     const done = action === 'release' ? this.store.handBack(alert.id, owner) : this.store.takeOver(alert.id, owner, click.user.id);
     const result = !done ? 'That changed while you were choosing. Please check the alert.' : action === 'release' ? 'Handed back.' : 'It\'s yours.';
-    // Failing to answer must not stop the alert from being updated.
-    await click.editReply({ content: result, components: [] }).catch(error => log.error('Answering a click', error));
+    await this.close(click, result);
+    await this.alerts.sync(alert.id);
+  }
+
+  /** Replaces a private question with its answer. Failing to do so never stops the work itself. */
+  private async close(click: Click, content: string) {
+    await click.editReply({ content, components: [] }).catch(error => log.error('Answering a click', error));
+  }
+
+  // Delete and warn
+
+  /** Once an alert is claimed, only the claimer or an admin may delete. */
+  private mayDelete(alert: Alert, userId: string) {
+    return alert.status === 'open' || (alert.status === 'claimed' && (alert.claimedBy === userId || this.isAdmin(userId)));
+  }
+
+  private async askToDelete(click: Click, alert: Alert) {
+    if (!this.mayDelete(alert, click.user.id)) {
+      await this.tell(click, this.whyNot(alert.id, click.user.id));
+      return this.alerts.sync(alert.id);
+    }
+    const copies = this.store.copies(alert.id);
+    await this.tell(click, `Delete ${copies.length === 1 ? 'this message' : plural(copies.length, 'copy', 'copies')} and warn <@${alert.authorId}>?`,
+      button('Danger', 'Yes, delete and warn', 'confirm', alert.id), button('Secondary', 'Cancel', 'cancel', alert.id));
+  }
+
+  private async deleteAndWarn(click: Click, alert: Alert) {
+    // Nothing may wait between this check and marking the alert, so only one person can get through.
+    if (!this.mayDelete(alert, click.user.id) || !this.store.markDeleted(alert.id, click.user.id, this.now())) return this.close(click, this.whyNot(alert.id, click.user.id));
+    await this.close(click, 'Deleting…');
+    for (const copy of this.store.copies(alert.id).filter(copy => !copy.removedAt)) {
+      try {
+        await this.client.rest.delete(Routes.channelMessage(copy.channelId, copy.messageId));
+      } catch (error) {
+        if (!isGone(error)) {
+          log.error(`Deleting a copy for alert ${alert.id}`, error);
+          continue;
+        }
+      }
+      this.store.markRemoved(copy.messageId, this.now());
+    }
+
+    const removed = this.store.copies(alert.id).filter(copy => copy.removedAt);
+    if (!removed.length) {
+      this.store.undoDelete(alert.id);
+      await this.close(click, 'Herald couldn\'t delete anything, so no warning was sent. Check its permissions with `/herald status`, then try again.');
+    } else {
+      const channels = [...new Set(removed.map(copy => this.alerts.channelName(copy.channelId)))];
+      this.store.setWarning(alert.id, await sendWarning(this.client, alert, warningText(alert, click.guild.name, channels)));
+      await this.close(click, 'Done. The result is on the alert.');
+    }
     await this.alerts.sync(alert.id);
   }
 }

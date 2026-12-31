@@ -6,6 +6,11 @@ import { EDITED_TO, type Alert, type SavedCopy, type Store } from './store.js';
 import { plural } from './text.js';
 
 const LOOK: Record<Level, { icon: string; color: number }> = { high: { icon: '🔴', color: 0xd93025 }, medium: { icon: '🟠', color: 0xf29900 }, low: { icon: '🟡', color: 0xfdd663 } };
+const WARNING_RESULT = {
+  sent: '✉️ The warning was delivered',
+  failed: "✉️ The warning couldn't be delivered. Their DMs are closed, or they left the server.",
+  unconfirmed: "✉️ The warning may not have arrived. Herald won't send it again, so message them if it matters.",
+};
 const DAY = 86_400_000;
 const SHOWN_TEXT = 2000;
 
@@ -137,7 +142,6 @@ export class Alerts {
 
   private render(alert: Alert): Pick<MessageCreateOptions, 'embeds' | 'components'> {
     const copies = this.store.copies(alert.id);
-    const first = copies.find(copy => !copy.removedAt);
     const joined = alert.joinedAt === null ? 'time in the server unknown' : `in the server ${timeInServer(alert.joinedAt, alert.createdAt)}`;
     const reasons = alert.reasons.map(reason => RULE_LABELS[reason.rule] + ('points' in reason ? ` +${reason.points}` : ''));
     const embed = new EmbedBuilder()
@@ -147,17 +151,35 @@ export class Alerts {
         `<@${alert.authorId}> (${escapeMarkdown(alert.authorName ?? 'unknown', { maskedLink: true })}) · ${joined} · ${plural(this.store.earlierAlerts(alert.id), 'earlier alert')} in 30 days`,
         codeBox(alert.content ?? ''),
         `**Why:** ${reasons.join(' · ')}`,
-        alert.claimedBy && `👤 <@${alert.claimedBy}> is taking care of this`,
+        ...this.outcome(alert, copies),
+        alert.status === 'claimed' && `👤 <@${alert.claimedBy}> is taking care of this`,
         alert.edited && '✏️ Edited after it was posted',
       ].filter(Boolean).join('\n'))
       .setFooter({ text: `Alert ${alert.id}${this.store.get('trial') ? ' · Trial mode: nobody was pinged' : ''}` })
       .setTimestamp(alert.createdAt);
-    if (copies.length > 1) embed.addFields({ name: `⚠ Posted ${copies.length} times in ${plural(new Set(copies.map(copy => copy.channelId)).size, 'channel')}`, value: this.links(copies) });
+    const left = copies.filter(copy => !copy.removedAt);
+    if (alert.status === 'deleted') {
+      if (left.length && alert.warning !== 'pending') embed.addFields({ name: `⚠ Couldn't delete ${plural(left.length, 'copy', 'copies')}`, value: this.links(left) });
+    } else if (copies.length > 1) embed.addFields({ name: `⚠ Posted ${copies.length} times in ${plural(new Set(copies.map(copy => copy.channelId)).size, 'channel')}`, value: this.links(copies) });
     const buttons: ButtonBuilder[] = [];
+    if (alert.status !== 'deleted') buttons.push(button('Danger', 'Delete and warn', 'delete', alert.id));
     if (alert.status === 'open') buttons.push(button('Primary', "I'll take care of it", 'claim', alert.id));
     if (alert.status === 'claimed') buttons.push(button('Secondary', 'Hand it back', 'back', alert.id));
-    if (first) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Open message').setURL(messageLink(first.channelId, first.messageId, this.guildId)));
+    if (left.length && alert.status !== 'deleted') buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Open message').setURL(messageLink(left[0].channelId, left[0].messageId, this.guildId)));
     return { embeds: [embed], components: buttons.length ? [buttonRow(...buttons)] : [] };
+  }
+
+  /** What happened after someone confirmed "Delete and warn". */
+  private outcome(alert: Alert, copies: SavedCopy[]): string[] {
+    if (alert.status !== 'deleted') return [];
+    if (alert.warning === 'pending') return [`🗑️ <@${alert.deletedBy}> is deleting this and warning the member…`];
+    return [`🗑️ <@${alert.deletedBy}> deleted ${plural(copies.filter(copy => copy.removedAt).length, 'copy', 'copies')}`, WARNING_RESULT[alert.warning!]];
+  }
+
+  /** The channel's name, for text that leaves the staff channel. A thread gives its channel's name, because members write thread titles. */
+  channelName(id: string): string {
+    const channel = this.client.channels.cache.get(id);
+    return (channel?.isThread() ? channel.parent?.name : channel && 'name' in channel && channel.name) || 'a channel';
   }
 
   /** A link to every copy, or as many as fit in one field. */
@@ -165,7 +187,7 @@ export class Alerts {
     let value = '';
     for (const [i, copy] of copies.entries()) {
       const channel = this.client.channels.cache.get(copy.channelId);
-      const name = channel && 'name' in channel && channel.name ? escapeMarkdown(channel.name.replace(/[[\]]/g, '').slice(0, 40)) : 'channel';
+      const name = escapeMarkdown((channel?.isThread() ? channel.name : this.channelName(copy.channelId)).replace(/[[\]]/g, '').slice(0, 40));
       const link = `${i ? ' · ' : ''}[#${name}](${messageLink(copy.channelId, copy.messageId, this.guildId)})`;
       if (value.length + link.length > 990) return `${value} and ${copies.length - i} more`;
       value += link;

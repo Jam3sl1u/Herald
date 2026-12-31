@@ -106,6 +106,24 @@ describe('alerts', () => {
     store.markEdited(id, 'now worse');
     assert.match(store.alert(id)!.content!, /^free macbook\n[^]*now worse$/);
   });
+  test('undoes a deletion that removed nothing, keeping the claim', () => {
+    const store = memory();
+    const { id } = store.createAlert(alert(), [copy('1')])!;
+    store.claim(id, 'x');
+    store.markDeleted(id, 'y', NOW);
+    store.undoDelete(id);
+    const saved = store.alert(id)!;
+    assert.deepEqual([saved.status, saved.claimedBy, saved.deletedBy, saved.warning], ['claimed', 'x', null, null]);
+  });
+  test('treats warnings left unfinished by a stop as unconfirmed', () => {
+    const store = memory();
+    const [a, b] = ['1', '2'].map(id => store.createAlert(alert(), [copy(id)])!.id);
+    store.markDeleted(a, 'x', NOW);
+    store.markDeleted(b, 'x', NOW);
+    store.setWarning(b, 'sent');
+    store.closeUnfinishedWarnings();
+    assert.deepEqual([store.alert(a)!.warning, store.alert(b)!.warning], ['unconfirmed', 'sent']);
+  });
   test('counts earlier alerts for the same person', () => {
     const store = memory();
     store.createAlert(alert(), [copy('1')]);
