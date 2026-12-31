@@ -48,8 +48,10 @@ export type Settings = {
   admins: string[];
   points: Partial<Record<PointRule, number>>;
   trial: boolean;
+  /** When Herald was last connected and up to date. */
+  lastSeenAt: number | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null };
 
 /** Stands before the newer text in an edited alert. */
 export const EDITED_TO = '\n\n[edited to]\n';

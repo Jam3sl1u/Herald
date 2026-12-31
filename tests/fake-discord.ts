@@ -40,6 +40,8 @@ export class FakeDiscord {
   /** The current time for everything this server creates. Tests can move it. */
   now = () => Date.now();
   commands: any[] = [];
+  /** While set, requests for active threads wait for it. */
+  hold?: Promise<void>;
   /** Set by the test harness: waits for Herald to finish what it started. */
   settle = async () => {};
   private readonly roles = new Map<string, any>();
@@ -50,6 +52,7 @@ export class FakeDiscord {
   private readonly interactions = new Map<string, Interaction>();
   /** What the gateway leaves out: its first message, or its answer to a sign-in. */
   silent?: 'hello' | 'ready';
+  private down = false;
   private readonly failures: Failure[] = [];
   private readonly limits: Limit[] = [];
   private sequence = 0;
@@ -70,7 +73,7 @@ export class FakeDiscord {
   }
 
   /** Client options that point discord.js at this server. */
-  get options() { return { rest: { api: `http://127.0.0.1:${this.port}/api`, retries: 0 } }; }
+  get options() { return { rest: { api: `http://127.0.0.1:${this.port}/api`, retries: 0 }, waitGuildTimeout: 2_000 }; }
 
   async stop() {
     for (const socket of this.wss.clients) socket.terminate();
@@ -147,8 +150,14 @@ export class FakeDiscord {
         session_id: `session-${this.identifies.length}`, resume_gateway_url: `ws://127.0.0.1:${this.port}`,
         application: { id: BOT_ID, flags: 0 },
       });
-      this.dispatch('GUILD_CREATE', this.guild());
+      if (!this.down) this.dispatch('GUILD_CREATE', this.guild());
     });
+  }
+  /** Makes the server unavailable, as in a Discord outage, and brings it back. */
+  outage(down: boolean) {
+    this.down = down;
+    if (down) this.dispatch('GUILD_DELETE', { id: GUILD_ID, unavailable: true });
+    else this.dispatch('GUILD_CREATE', this.guild());
   }
 
   // The server and its people
@@ -388,6 +397,7 @@ export class FakeDiscord {
       res.writeHead(status, data === undefined ? {} : { 'content-type': 'application/json' });
       res.end(data === undefined ? undefined : JSON.stringify(data));
     };
+    if (path.endsWith('/threads/active')) await this.hold;
     const failure = this.failures.find(f => f.times > 0 && f.method === method && f.path.test(path) && f.body.test(text));
     if (failure) {
       failure.times--;
@@ -401,7 +411,7 @@ export class FakeDiscord {
   }
 
   /** Returns the response body, null for "no content", an ApiError, or undefined for an unknown route. */
-  private route(method: string, path: string, body: any, _query: URLSearchParams): unknown {
+  private route(method: string, path: string, body: any, query: URLSearchParams): unknown {
     const match = (verb: string, pattern: RegExp) => (method === verb ? path.match(pattern) : null);
     let m: RegExpMatchArray | null;
     if (match('GET', /^\/gateway\/bot$/)) {
@@ -435,6 +445,12 @@ export class FakeDiscord {
       this.dispatch('MESSAGE_CREATE', { ...message, guild_id: GUILD_ID });
       return message;
     }
+    if ((m = match('GET', /^\/channels\/(\d+)\/messages$/))) {
+      // Like Discord: the messages right after the given one, newest first.
+      const after = BigInt(query.get('after') ?? 0);
+      return this.messagesIn(m[1]).filter(message => BigInt(message.id) > after).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)).slice(0, Number(query.get('limit') ?? 50)).reverse();
+    }
+    if (match('GET', /^\/guilds\/\d+\/threads\/active$/)) return { threads: [...this.threads.values()], members: [] };
     if ((m = match('GET', /^\/channels\/(\d+)\/messages\/(\d+)$/))) return this.messages.get(m[1])?.get(m[2]) ?? new ApiError(404, 10008);
     if ((m = match('DELETE', /^\/channels\/(\d+)\/messages\/(\d+)$/))) {
       if (!this.messages.get(m[1])?.has(m[2])) return new ApiError(404, 10008);

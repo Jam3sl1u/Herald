@@ -14,6 +14,7 @@ export class Program {
   private child!: ChildProcess;
   private exited!: Promise<number | null>;
   private ahead = 0;
+  private startedAt = 0;
   readonly folder = mkdtempSync(join(tmpdir(), 'herald-'));
 
   constructor(private readonly fake: FakeDiscord, private readonly settings: NodeJS.ProcessEnv) {
@@ -30,6 +31,7 @@ export class Program {
     this.exited = new Promise(resolve => this.child.once('close', resolve));
     this.child.send({ ahead: this.ahead });
     await until(() => this.output.includes('Herald is ready', from) || this.child.exitCode !== null, 'Herald to be ready', 15_000);
+    this.startedAt = Date.now();
     assert.equal(this.child.exitCode, null, `Herald did not start:\n${this.output}`);
   }
   /** Stops it as systemd would, and checks that it ends well. */
@@ -46,6 +48,8 @@ export class Program {
     await this.stop();
     await this.start();
   }
+  /** True once this many of Herald's minutes have passed since it started. */
+  minutes(count: number) { return Date.now() - this.startedAt > (count + 1) * Number(this.settings.TEST_MINUTE_MS ?? 50); }
   /** Moves the clock forward, for Herald and for Discord. Await it before posting something that must get the new time. */
   async advance(ms: number) {
     this.ahead += ms;

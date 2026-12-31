@@ -11,6 +11,9 @@ import { SetupError, log } from './log.js';
 import { Store } from './store.js';
 import { Watcher } from './watch.js';
 
+const OVERLAP_MS = 2 * 60_000;
+const LONGEST_GAP_MS = 24 * 60 * 60_000;
+
 export function createClient(overrides: Partial<ClientOptions> = {}) {
   return new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
@@ -30,15 +33,26 @@ export class Bot {
   private readonly jobs: Jobs;
   private readonly handling = new Set<Promise<void>>();
   private stopping?: Promise<void>;
+  connected = false;
 
   /** `now` lets tests move the clock. */
-  constructor(readonly config: Config, readonly client: Client, readonly store: Store, now = Date.now) {
+  constructor(readonly config: Config, readonly client: Client, readonly store: Store, private readonly now = Date.now) {
     this.alerts = new Alerts(client, store, config.guildId);
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
     this.actions = new Actions(client, store, this.alerts, this.watcher, now);
-    this.jobs = new Jobs({ 'posting alerts': () => this.alerts.retry() });
+    this.jobs = new Jobs({
+      'catching up': () => { if (this.guild) this.watcher.retryGap(this.guild); },
+      'saving the time': () => this.saveTime(),
+      'posting alerts': () => this.alerts.retry(),
+    });
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
+    client.on(Events.ShardReady, () => this.connect());
+    client.on(Events.GuildAvailable, () => this.connect());
+    client.on(Events.GuildUnavailable, () => { this.connected = this.guild !== undefined && this.connected; });
+    client.on(Events.ShardResume, () => { this.connected = this.guild !== undefined; });
+    client.on(Events.ShardReconnecting, () => { this.connected = false; });
+    client.on(Events.ShardDisconnect, () => { this.connected = false; });
     client.on(Events.MessageCreate, message => this.watcher.add(message));
     client.on(Events.MessageUpdate, (_, message) => { if (!message.partial) this.watcher.add(message, true); });
     client.on(Events.InteractionCreate, interaction => {
@@ -69,6 +83,25 @@ export class Bot {
     log.info('Herald is ready.');
   }
 
+  /** The server, unless Discord has an outage and it isn't available. */
+  private get guild() {
+    const guild = this.client.guilds.cache.get(this.config.guildId);
+    return guild?.available ? guild : undefined;
+  }
+
+  /** A new session has no memory of the old one, so check what was posted in between. The first launch has nothing to catch up on. */
+  private connect() {
+    if (this.connected || !this.guild) return;
+    this.connected = true;
+    const lastSeen = this.store.get('lastSeenAt');
+    if (lastSeen !== null) this.watcher.catchUp(this.guild, Math.max(lastSeen - OVERLAP_MS, this.now() - LONGEST_GAP_MS));
+  }
+
+  /** Saves the time only when nothing before it is still unchecked. */
+  private saveTime() {
+    if (this.connected && !this.watcher.catchingUp) this.store.set('lastSeenAt', this.now());
+  }
+
   /** Runs the once-a-minute work now. */
   tick() { return this.jobs.run(); }
 
@@ -85,6 +118,7 @@ export class Bot {
     return this.stopping ??= (async () => {
       this.jobs.stop();
       await upTo5Seconds(this.idle());
+      this.saveTime();
       // A silent connection never confirms that it closed.
       await upTo5Seconds(this.client.destroy());
       this.store.close();
