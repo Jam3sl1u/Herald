@@ -1,8 +1,11 @@
 import { Client, Events, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type Interaction } from 'discord.js';
+import { Alerts } from './alerts.js';
 import { COMMANDS, Commands } from './commands.js';
 import type { Config } from './config.js';
+import { Jobs } from './jobs.js';
 import { SetupError, log } from './log.js';
 import { Store } from './store.js';
+import { Watcher } from './watch.js';
 
 export function createClient(overrides: Partial<ClientOptions> = {}) {
   return new Client({
@@ -17,10 +20,19 @@ export function createClient(overrides: Partial<ClientOptions> = {}) {
 
 export class Bot {
   private readonly commands: Commands;
+  private readonly alerts: Alerts;
+  private readonly watcher: Watcher;
+  private readonly jobs: Jobs;
+  private stopping?: Promise<void>;
 
-  constructor(readonly config: Config, readonly client: Client, readonly store: Store) {
+  /** `now` lets tests move the clock. */
+  constructor(readonly config: Config, readonly client: Client, readonly store: Store, now = Date.now) {
+    this.alerts = new Alerts(client, store, config.guildId);
+    this.watcher = new Watcher(store, this.alerts, config.guildId, now);
+    this.jobs = new Jobs({ 'posting alerts': () => this.alerts.retry() });
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
+    client.on(Events.MessageCreate, message => this.watcher.add(message));
     client.on(Events.InteractionCreate, interaction => void this.interact(interaction));
     client.on(Events.ChannelDelete, channel => { store.unwatch([channel.id]); });
   }
@@ -33,13 +45,24 @@ export class Bot {
     const guild = this.client.guilds.cache.get(this.config.guildId);
     if (!guild) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
     await guild.commands.set(COMMANDS);
+    if (this.stopping) return;
+    this.jobs.start();
     log.info('Herald is ready.');
   }
 
-  async stop() {
-    // A silent connection never confirms that it closed.
-    await upTo5Seconds(this.client.destroy());
-    this.store.close();
+  /** Runs the once-a-minute work now. */
+  tick() { return this.jobs.run(); }
+
+  /** Finishes work in progress, for up to 5 seconds, then disconnects. */
+  stop() {
+    return this.stopping ??= (async () => {
+      this.jobs.stop();
+      const finished = (async () => { await this.jobs.idle(); await this.watcher.idle(); await this.alerts.idle(); })();
+      await upTo5Seconds(finished);
+      // A silent connection never confirms that it closed.
+      await upTo5Seconds(this.client.destroy());
+      this.store.close();
+    })();
   }
 
   private async interact(interaction: Interaction) {

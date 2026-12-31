@@ -15,7 +15,7 @@ export async function startHerald<T>(t: TestContext, prepare: (fake: FakeDiscord
   const fake = await FakeDiscord.start();
   const store = new Store(':memory:');
   const world = prepare(fake, store);
-  const bot = new Bot({ token: 'token', guildId: GUILD_ID, dbPath: ':memory:', telegram: null }, createClient(fake.options), store);
+  const bot = new Bot({ token: 'token', guildId: GUILD_ID, dbPath: ':memory:', telegram: null }, createClient(fake.options), store, () => fake.now());
   t.after(async () => {
     await bot.stop();
     await fake.stop();
@@ -23,4 +23,24 @@ export async function startHerald<T>(t: TestContext, prepare: (fake: FakeDiscord
   });
   await bot.start();
   return { fake, store, bot, errors, ...world };
+}
+
+/** A ready-to-use server: two watched channels, a private staff channel, roles, and trial mode off. */
+export function watchedServer(t: TestContext, { trial = false, expectErrors = false, prepare = (_: FakeDiscord, __: Store) => {} } = {}) {
+  return startHerald(t, (fake, store) => {
+    const staffRole = fake.role('Staff');
+    const mediaRole = fake.role('Media');
+    const world = {
+      staffRole, mediaRole,
+      sam: fake.member('Sam', { days: 60 }), helper: fake.member('Helper', { roles: [staffRole] }),
+      rides: fake.channel('rides'), drivers: fake.channel('drivers'), unwatched: fake.channel('random'), staff: fake.channel('staff'),
+    };
+    store.set('staffChannelId', world.staff);
+    store.set('staffRoles', [staffRole]);
+    store.set('mediaRoles', [mediaRole]);
+    store.set('trial', trial);
+    store.watch([world.rides, world.drivers]);
+    prepare(fake, store);
+    return world;
+  }, { expectErrors });
 }

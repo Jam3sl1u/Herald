@@ -145,6 +145,15 @@ export class Store {
     return this.db.prepare('SELECT count(*) FROM alerts WHERE id < ? AND author_id = (SELECT author_id FROM alerts WHERE id = ?)').pluck().get(id, id) as number;
   }
 
+  // The staff post
+
+  /** Alerts whose staff post is missing or out of date, oldest first. Low alerts have no post. */
+  unsynced() { return this.db.prepare(`SELECT id FROM alerts WHERE dirty = 1 AND (level <> 'low' OR staff_message_id IS NOT NULL) ORDER BY id`).pluck().all() as number[]; }
+  posted(id: number, channelId: string, messageId: string, pinged: Level | null) {
+    this.run('UPDATE alerts SET staff_channel_id = ?, staff_message_id = ?, pinged_level = coalesce(?, pinged_level), dirty = 0 WHERE id = ?', channelId, messageId, pinged, id);
+  }
+  synced(id: number) { this.run('UPDATE alerts SET dirty = 0 WHERE id = ?', id); }
+
   /** Notes that a flagged message no longer exists. Returns its alert the first time, otherwise null. */
   markRemoved(messageId: string, at: number): number | null {
     return this.db.transaction(() => {

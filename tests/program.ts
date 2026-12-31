@@ -72,3 +72,27 @@ export async function startProgram<T extends object>(t: TestContext, prepare: (f
   await program.start();
   return { fake, program, ...world };
 }
+
+/** The real program, set up through its own commands: two watched channels, a staff channel and two roles. */
+export async function watchingProgram(t: TestContext, options: Parameters<typeof startProgram>[2] = {}) {
+  const world = await startProgram(t, fake => {
+    const staffRole = fake.role('Staff'), mediaRole = fake.role('Media');
+    return {
+      staffRole, mediaRole, admin: fake.member('Adminna', { manageServer: true }), helper: fake.member('Helperson', { roles: [staffRole] }), sam: fake.member('Samwise'),
+      rides: fake.channel('rides'), drivers: fake.channel('drivers'), random: fake.channel('random'), staff: fake.channel('staff', { hideFrom: [GUILD_ID] }),
+    };
+  }, options);
+  const { fake, admin, staff, staffRole, mediaRole, rides, drivers } = world;
+  const menu = await fake.command(admin, 'setup');
+  await fake.pick(admin, menu, /staff channel/i, [staff]);
+  await fake.pick(admin, menu, /staff roles/i, [staffRole]);
+  await fake.pick(admin, menu, /media roles/i, [mediaRole]);
+  await fake.pick(admin, await fake.command(admin, 'channels', { action: 'add' }), /add/i, [rides, drivers]);
+  const alerts = () => fake.messagesIn(staff).filter(message => message.embeds.length);
+  /** Waits until this many alerts are in the staff channel, and returns them. */
+  const waitForAlerts = async (count: number, ms = 5000) => {
+    await until(() => alerts().length >= count, `${count} alerts`, ms);
+    return alerts();
+  };
+  return { ...world, alerts, waitForAlerts };
+}
