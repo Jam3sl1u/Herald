@@ -17,6 +17,7 @@ describe('cleanText', () => {
     ['keeps real Cyrillic words', 'привет мир', 'привет мир', false],
     ['reads stylized letters without calling them a disguise', '𝓯𝓻𝓮𝓮 ＭａｃＢｏｏｋ', 'free macbook', false],
     ['strips accents and stacked marks from Latin letters', 'fre\u0301e\u0302\u0303 café', 'free cafe', false],
+    ['reads a dotless i as an i', 'dıscord nıtro', 'discord nitro', false],
     ['keeps a family emoji from counting as a disguise', 'photo 👨‍👩‍👧‍👦', 'photo 👨👩👧👦', false],
     ['keeps Korean text intact', '주일 예배 라이드 필요해요', '주일 예배 라이드 필요해요', false],
     ['keeps Chinese text intact', '免费午餐', '免费午餐', false],
