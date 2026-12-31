@@ -50,12 +50,19 @@ export type Settings = {
   admins: string[];
   points: Partial<Record<PointRule, number>>;
   trial: boolean;
+  trialSince: number | null;
+  /** The last daily summary: its Pacific date, and when it was made. */
+  lastSummary: { date: string; at: number } | null;
+  /** When alerts that were cleared but not removed were last tried again. */
+  lastCleanup: number;
+  /** Pages of a summary that still have to be posted. */
+  summaryPages: string[];
   /** When Herald was last connected and up to date. */
   lastSeenAt: number | null;
   /** How the last Telegram message went. `error` is null when it worked. */
   lastTelegram: { at: number; error: string | null } | null;
 };
-const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, lastSeenAt: null, lastTelegram: null };
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true, trialSince: null, lastSummary: null, summaryPages: [], lastCleanup: 0, lastSeenAt: null, lastTelegram: null };
 
 /** Stands before the newer text in an edited alert. */
 export const EDITED_TO = '\n\n[edited to]\n';
@@ -121,7 +128,7 @@ export class Store {
 
   /** The newest unfinished alert for this person and message whose last copy was posted at or after `since`. */
   recentAlert(authorId: string, fingerprint: string, since: number) {
-    return this.one(`SELECT * FROM alerts WHERE author_id = ? AND fingerprint = ? AND last_copy_at >= ? AND status <> 'deleted' ORDER BY id DESC LIMIT 1`, authorId, fingerprint, since);
+    return this.one(`SELECT * FROM alerts WHERE author_id = ? AND fingerprint = ? AND last_copy_at >= ? AND status <> 'deleted' AND content IS NOT NULL ORDER BY id DESC LIMIT 1`, authorId, fingerprint, since);
   }
 
   copies(alertId: number): SavedCopy[] {
@@ -156,7 +163,7 @@ export class Store {
 
   /** Alerts for the same person before this one. Alerts are kept for 30 days. */
   earlierAlerts(id: number): number {
-    return this.db.prepare('SELECT count(*) FROM alerts WHERE id < ? AND author_id = (SELECT author_id FROM alerts WHERE id = ?)').pluck().get(id, id) as number;
+    return this.db.prepare('SELECT count(*) FROM alerts WHERE id < ? AND content IS NOT NULL AND author_id = (SELECT author_id FROM alerts WHERE id = ?)').pluck().get(id, id) as number;
   }
 
   // The staff post
@@ -170,14 +177,36 @@ export class Store {
   /** Forgets a staff post that someone deleted, so a new one is made. */
   unpost(id: number) { this.run('UPDATE alerts SET staff_channel_id = NULL, staff_message_id = NULL, dirty = 1 WHERE id = ?', id); }
 
+  // Summary
+
+  private many(sql: string, ...values: unknown[]) { return (this.db.prepare(sql).all(...values) as Row[]).map(toAlert); }
+  lowAlerts(after: number, upTo: number) { return this.many(`SELECT * FROM alerts WHERE level = 'low' AND created_at > ? AND created_at <= ? ORDER BY id`, after, upTo); }
+  /** Alerts Herald made itself, not ones staff flagged by hand. */
+  alertsSince(after: number) { return this.many('SELECT * FROM alerts WHERE flagged_by IS NULL AND created_at > ? ORDER BY id', after); }
+
+  // Cleanup
+
+  /** Alerts made before a time. Ones already cleared are included only when asked for. */
+  expired(before: number, withCleared: boolean) {
+    return this.db.prepare('SELECT id FROM alerts WHERE created_at < ? AND (content IS NOT NULL OR ?) ORDER BY id').pluck().all(before, withCleared ? 1 : 0) as number[];
+  }
+  /** Empties an alert until its post can be updated. Its messages count as new again, and nothing more is sent about it. */
+  clear(id: number) {
+    this.run('UPDATE alerts SET content = NULL, author_name = NULL, dirty = 0, telegram = NULL WHERE id = ?', id);
+    this.run('DELETE FROM alert_messages WHERE alert_id = ?', id);
+  }
+  remove(id: number) { this.run('DELETE FROM alerts WHERE id = ?', id); }
+  /** Empties the database's log file, which can still hold old text. */
+  emptyLog() { this.db.pragma('wal_checkpoint(TRUNCATE)'); }
+
   // Backup ping
 
   /** Marks high alerts that nobody has taken since `before`, and returns them. Each alert is returned once. */
   escalate(before: number, now: number) {
-    return this.db.prepare(`UPDATE alerts SET escalated_at = ? WHERE level = 'high' AND status = 'open' AND flagged_by IS NULL AND escalated_at IS NULL AND high_since <= ? RETURNING id`).pluck().all(now, before) as number[];
+    return this.db.prepare(`UPDATE alerts SET escalated_at = ? WHERE level = 'high' AND status = 'open' AND flagged_by IS NULL AND content IS NOT NULL AND escalated_at IS NULL AND high_since <= ? RETURNING id`).pluck().all(now, before) as number[];
   }
   /** Marked alerts whose ping hasn't got through, unless someone has them now. */
-  backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
+  backupPingsDue() { return this.db.prepare(`SELECT id FROM alerts WHERE status = 'open' AND content IS NOT NULL AND escalated_at IS NOT NULL AND backup_pinged_at IS NULL ORDER BY id`).pluck().all() as number[]; }
   /** Also used in trial mode, so that ending the trial doesn't ping about old alerts. */
   backupPinged(id: number, now: number) { this.run('UPDATE alerts SET escalated_at = coalesce(escalated_at, ?), backup_pinged_at = ? WHERE id = ?', now, now, id); }
 

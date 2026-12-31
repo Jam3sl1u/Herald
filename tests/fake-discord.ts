@@ -34,6 +34,9 @@ export async function until<T>(check: () => T | Promise<T>, what = 'condition', 
   }
 }
 
+/** Discord only recognises a repeated post for a few minutes. */
+const NONCE_MS = 3 * 60_000;
+
 export class FakeDiscord {
   readonly requests: Request[] = [];
   readonly identifies: any[] = [];
@@ -87,6 +90,8 @@ export class FakeDiscord {
   fail(method: string, path: RegExp, status: number, code: number, times = Infinity, { afterwards = false, body = /^/ } = {}) {
     this.failures.push({ method, path, status, code, times, afterwards, body });
   }
+  /** Ends every limit. */
+  unlimit() { this.limits.length = 0; }
   recover() { this.failures.length = 0; }
   sent(method: string, path: RegExp) { return this.requests.filter(r => r.method === method && path.test(r.path)); }
 
@@ -358,6 +363,7 @@ export class FakeDiscord {
 
   /** Rejects messages the real Discord would reject. */
   private invalid(body: any): string | null {
+    if ((body.nonce?.length ?? 0) > 25) return 'nonce is too long';
     if ((body.content?.length ?? 0) > 2000) return 'content is over 2000 characters';
     let total = 0;
     for (const embed of body.embeds ?? []) {
@@ -437,7 +443,7 @@ export class FakeDiscord {
       if (!this.channels.has(m[1]) && !this.threads.has(m[1])) return new ApiError(404, 10003);
       const problem = this.invalid(body);
       if (problem) return new ApiError(400, 50035, problem);
-      const repeated = body.enforce_nonce && this.messagesIn(m[1]).find(other => other.nonce === body.nonce);
+      const repeated = body.enforce_nonce && this.messagesIn(m[1]).find(other => other.nonce === body.nonce && this.now() - Date.parse(other.timestamp) < NONCE_MS);
       if (repeated) return repeated;
       const message = { ...this.blankMessage(m[1]), ...body };
       if (!this.messages.has(m[1])) this.messages.set(m[1], new Map());

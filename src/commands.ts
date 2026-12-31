@@ -55,7 +55,7 @@ const short = (show: (ids: string[]) => string, ids: string[]) => show(ids.slice
 
 /** The `/herald` commands. Everyone who uses them needs Manage Server, and only they see the replies. */
 export class Commands {
-  constructor(private readonly store: Store, private readonly telegram: boolean) {}
+  constructor(private readonly store: Store, private readonly telegram: boolean, private readonly now: () => number) {}
 
   private allowed(interaction: ChatInputCommandInteraction | AnySelectMenuInteraction) {
     return interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false;
@@ -212,6 +212,7 @@ export class Commands {
 
   private trial(interaction: ChatInputCommandInteraction): string[] {
     const mode = interaction.options.getString('mode');
+    if (mode === 'on' && !this.store.get('trial')) this.store.set('trialSince', this.now());
     if (mode) this.store.set('trial', mode === 'on');
     const on = this.store.get('trial');
     return [`Trial mode is ${mode ? 'now ' : ''}${on ? 'on. Alerts post in the staff channel, but nobody is pinged.' : 'off. Medium and high alerts ping people.'}`];

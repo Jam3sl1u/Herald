@@ -9,6 +9,7 @@ import type { Config } from './config.js';
 import { Jobs } from './jobs.js';
 import { SetupError, log } from './log.js';
 import { Store } from './store.js';
+import { postSummary } from './summary.js';
 import { Telegram } from './telegram.js';
 import { Watcher } from './watch.js';
 
@@ -42,13 +43,16 @@ export class Bot {
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
     this.actions = new Actions(client, store, this.alerts, this.watcher, now);
     this.jobs = new Jobs({
+      // First, so jobs that wait for Discord can't delay it.
+      '30-day cleanup': () => this.alerts.expireOld(),
       'catching up': () => { if (this.guild) this.watcher.retryGap(this.guild); },
       'saving the time': () => this.saveTime(),
       'posting alerts': () => this.alerts.retry(),
       'backup pings': () => this.alerts.backupPings(),
       'sending to Telegram': () => this.alerts.sendTelegrams(),
+      'daily summary': () => this.upToDate && postSummary(store, this.alerts, config.guildId, now()),
     });
-    this.commands = new Commands(store, config.telegram !== null);
+    this.commands = new Commands(store, config.telegram !== null, now);
     client.on(Events.Error, error => log.error('Discord connection', error));
     client.on(Events.ShardReady, () => this.connect());
     client.on(Events.GuildAvailable, () => this.connect());
@@ -75,6 +79,9 @@ export class Bot {
   /** Resolves once Herald is connected, has found its server and has registered its commands. */
   async start() {
     this.store.closeUnfinishedWarnings();
+    // Before signing in, so old text goes even when that fails. The posts are updated after it.
+    if (this.alerts.clearOld()) this.store.set('lastCleanup', 0);
+    if (this.store.get('trial') && !this.store.get('trialSince')) this.store.set('trialSince', this.now());
     const ready = new Promise<void>(resolve => this.client.once(Events.ClientReady, () => resolve()));
     await this.client.login(this.config.token);
     await ready;
@@ -101,9 +108,12 @@ export class Bot {
     if (lastSeen !== null) this.watcher.catchUp(this.guild, Math.max(lastSeen - OVERLAP_MS, this.now() - LONGEST_GAP_MS));
   }
 
+  /** True when Herald is connected and has checked everything it missed. */
+  private get upToDate() { return this.connected && !this.watcher.catchingUp; }
+
   /** Saves the time only when nothing before it is still unchecked. */
   private saveTime() {
-    if (this.connected && !this.watcher.catchingUp) this.store.set('lastSeenAt', this.now());
+    if (this.upToDate) this.store.set('lastSeenAt', this.now());
   }
 
   /** Runs the once-a-minute work now. */
