@@ -1,6 +1,8 @@
-import { Client, Events, GatewayIntentBits, Options, Partials, type ClientOptions } from 'discord.js';
+import { Client, Events, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type Interaction } from 'discord.js';
+import { COMMANDS, Commands } from './commands.js';
 import type { Config } from './config.js';
 import { SetupError, log } from './log.js';
+import { Store } from './store.js';
 
 export function createClient(overrides: Partial<ClientOptions> = {}) {
   return new Client({
@@ -14,42 +16,76 @@ export function createClient(overrides: Partial<ClientOptions> = {}) {
 }
 
 export class Bot {
-  constructor(readonly config: Config, readonly client: Client) {
+  private readonly commands: Commands;
+
+  constructor(readonly config: Config, readonly client: Client, readonly store: Store) {
+    this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
+    client.on(Events.InteractionCreate, interaction => void this.interact(interaction));
+    client.on(Events.ChannelDelete, channel => { store.unwatch([channel.id]); });
   }
 
-  /** Resolves once Herald is connected and has found its server. */
+  /** Resolves once Herald is connected, has found its server and has registered its commands. */
   async start() {
     const ready = new Promise<void>(resolve => this.client.once(Events.ClientReady, () => resolve()));
     await this.client.login(this.config.token);
     await ready;
-    if (!this.client.guilds.cache.has(this.config.guildId)) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
+    const guild = this.client.guilds.cache.get(this.config.guildId);
+    if (!guild) throw new SetupError('Herald is not in the server set by DISCORD_GUILD_ID. Invite it first.');
+    await guild.commands.set(COMMANDS);
     log.info('Herald is ready.');
   }
 
-  /** Disconnects. Waits up to 5 seconds, because a silent connection never answers. */
   async stop() {
-    await Promise.race([this.client.destroy(), new Promise(resolve => setTimeout(resolve, 5_000))]);
+    // A silent connection never confirms that it closed.
+    await upTo5Seconds(this.client.destroy());
+    this.store.close();
   }
+
+  private async interact(interaction: Interaction) {
+    if (interaction.guildId !== this.config.guildId || !interaction.inCachedGuild()) return;
+    try {
+      if (interaction.isChatInputCommand()) await this.commands.command(interaction);
+      else if (interaction.isAnySelectMenu()) await this.commands.menu(interaction);
+    } catch (error) {
+      log.error('Handling a command or button', error);
+      if (!interaction.isRepliable()) return;
+      const content = 'Something went wrong. Please try again, and check `/herald status` if it keeps happening.';
+      const waiting = interaction.deferred && !interaction.replied && !interaction.isMessageComponent();
+      const answer = waiting ? interaction.editReply({ content })
+        : interaction.deferred || interaction.replied ? interaction.followUp({ content, flags: MessageFlags.Ephemeral })
+        : interaction.reply({ content, flags: MessageFlags.Ephemeral });
+      await answer.catch(() => undefined);
+    }
+  }
+}
+
+async function upTo5Seconds(work: Promise<unknown>) {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work, new Promise(resolve => { timer = setTimeout(resolve, 5_000); })]).finally(() => clearTimeout(timer));
 }
 
 /** Starts Herald, and ends the program on Ctrl+C, a service stop or a problem it can't get past. */
 export async function run(config: Config, overrides: Partial<ClientOptions> = {}) {
-  let ending = false;
+  let bot: Bot | undefined, ending = false;
   /** Exits outright, because discord.js would otherwise keep trying to reconnect. Only the first reason counts. */
   const end = async (problem?: { what: string; error: unknown }) => {
     if (ending) return;
     ending = true;
     if (problem) log.error(problem.what, problem.error);
-    await bot.stop().catch(error => log.error('Stopping', error));
+    await bot?.stop().catch(error => log.error('Stopping', error));
     process.exit(problem ? 1 : 0);
   };
-  const bot = new Bot(config, createClient(overrides));
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void end());
-  // Discord won't take Herald back after this.
-  bot.client.once(Events.ShardDisconnect, ({ code }) => void end({
-    what: 'Discord ended the connection',
-    error: code === 4014 ? new SetupError('Turn on Message Content Intent for the bot in the Discord Developer Portal.') : { code },
-  }));
-  await bot.start().catch(error => end({ what: 'Herald could not start', error }));
+  try {
+    bot = new Bot(config, createClient(overrides), new Store(config.dbPath));
+    // Discord won't take Herald back after this.
+    bot.client.once(Events.ShardDisconnect, ({ code }) => void end({
+      what: 'Discord ended the connection',
+      error: code === 4014 ? new SetupError('Turn on Message Content Intent for the bot in the Discord Developer Portal.') : { code },
+    }));
+    await bot.start();
+  } catch (error) {
+    await end({ what: 'Herald could not start', error });
+  }
 }
