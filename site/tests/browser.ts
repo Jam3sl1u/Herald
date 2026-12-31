@@ -8,10 +8,10 @@ export { chromium, devices };
 /** Draws 3D without a graphics card, as on a test server. */
 export const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
-/** Serves the built page on a free port. */
+/** Serves the built page on a free port. As an "mpa", it answers 404 for a missing file, where Vite would otherwise send the page again. */
 export async function serve() {
   const { preview } = await import('vite');
-  const server = await preview({ root: new URL('..', import.meta.url).pathname, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+  const server = await preview({ appType: 'mpa', root: new URL('..', import.meta.url).pathname, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
   return { url: `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`, close: () => server.close() };
 }
 

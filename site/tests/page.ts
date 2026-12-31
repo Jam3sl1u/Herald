@@ -29,6 +29,11 @@ type Tab = Awaited<ReturnType<typeof open>>['tab'];
 const fits = async (tab: Tab) => assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the screen');
 
 const CHECKS: Record<string, (tab: Tab, mode: string) => Promise<void>> = {
+  async 'uses its own fonts'(tab, mode) {
+    const loaded = await tab.evaluate(() => [...new Set([...document.fonts].filter(font => font.status === 'loaded').map(font => font.family.replaceAll('"', '')))].sort());
+    assert.deepEqual(loaded, mode === 'plain' ? [] : ['Assistant Variable', 'Reem Kufi Variable']);
+  },
+
   async 'has one main heading and working links'(tab, mode) {
     assert.equal(await tab.getByRole('heading', { level: 1 }).count(), 1);
     assert.equal(await tab.evaluate(() => document.documentElement.classList.contains('no-webgl')), mode === 'plain', 'WebGL');
