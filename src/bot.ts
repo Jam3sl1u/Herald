@@ -1,4 +1,5 @@
 import { Client, Events, GatewayIntentBits, MessageFlags, Options, Partials, type ClientOptions, type Interaction } from 'discord.js';
+import { Actions } from './actions.js';
 import { Alerts } from './alerts.js';
 import { COMMANDS, Commands } from './commands.js';
 import type { Config } from './config.js';
@@ -22,19 +23,25 @@ export class Bot {
   private readonly commands: Commands;
   private readonly alerts: Alerts;
   private readonly watcher: Watcher;
+  private readonly actions: Actions;
   private readonly jobs: Jobs;
+  private readonly handling = new Set<Promise<void>>();
   private stopping?: Promise<void>;
 
   /** `now` lets tests move the clock. */
   constructor(readonly config: Config, readonly client: Client, readonly store: Store, now = Date.now) {
     this.alerts = new Alerts(client, store, config.guildId);
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
+    this.actions = new Actions(store, this.alerts);
     this.jobs = new Jobs({ 'posting alerts': () => this.alerts.retry() });
     this.commands = new Commands(store, config.telegram !== null);
     client.on(Events.Error, error => log.error('Discord connection', error));
     client.on(Events.MessageCreate, message => this.watcher.add(message));
     client.on(Events.MessageUpdate, (_, message) => { if (!message.partial) this.watcher.add(message, true); });
-    client.on(Events.InteractionCreate, interaction => void this.interact(interaction));
+    client.on(Events.InteractionCreate, interaction => {
+      const work = this.interact(interaction).finally(() => this.handling.delete(work));
+      this.handling.add(work);
+    });
     client.on(Events.ChannelDelete, channel => { store.unwatch([channel.id]); });
   }
 
@@ -56,6 +63,7 @@ export class Bot {
 
   /** Resolves once Herald has finished everything it started. */
   async idle() {
+    await Promise.all(this.handling);
     await this.jobs.idle();
     await this.watcher.idle();
     await this.alerts.idle();
@@ -76,6 +84,7 @@ export class Bot {
     if (interaction.guildId !== this.config.guildId || !interaction.inCachedGuild()) return;
     try {
       if (interaction.isChatInputCommand()) await this.commands.command(interaction);
+      else if (interaction.isButton()) await this.actions.button(interaction);
       else if (interaction.isAnySelectMenu()) await this.commands.menu(interaction);
     } catch (error) {
       log.error('Handling a command or button', error);

@@ -40,6 +40,8 @@ export class FakeDiscord {
   /** The current time for everything this server creates. Tests can move it. */
   now = () => Date.now();
   commands: any[] = [];
+  /** Set by the test harness: waits for Herald to finish what it started. */
+  settle = async () => {};
   private readonly roles = new Map<string, any>();
   private readonly channels = new Map<string, any>();
   private readonly threads = new Map<string, any>();
@@ -334,6 +336,7 @@ export class FakeDiscord {
       member: { ...this.memberWithUser(member), permissions: String(member.manageServer ? PermissionFlagsBits.ManageGuild : 0n) }, data, message,
     });
     await until(() => interaction.answered && (!interaction.deferred || interaction.finished), 'an answer to the interaction');
+    await this.settle();
     return interaction;
   }
 
