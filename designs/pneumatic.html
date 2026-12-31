@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Pneumatic</title>
+<meta name="description" content="Drop a post into Herald and follow it through the pipes to the right people.">
+<meta name="theme-color" content="#ff7a1c">
+<script type="module" src="/src/designs/pneumatic.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="works" aria-hidden="true"></canvas>
+<header class="top"><a class="name" href="#main">Herald</a><nav><a href="#ways">Where posts go</a><a href="#person">Who decides</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+<main id="main">
+  <section class="hero" id="send">
+    <div>
+      <h1>Drop a post in, see where it comes out</h1>
+      <p class="intro">Herald watches the Discord channels you choose for scams and spam. Staff hear about a risky post within five seconds, and they decide what happens to it.</p>
+      <div data-tester></div>
+      <button type="button" class="cta send">Send it through</button>
+    </div>
+  </section>
+  <section id="gauge" aria-labelledby="gauge-title">
+    <div>
+      <h2 id="gauge-title">First, it goes on the gauge</h2>
+      <p class="intro">Fixed rules add points for what a post says, where its links go, and how many channels it turned up in. There is no AI, so the same post always reads the same.</p>
+      <div class="ticket" aria-live="polite"><p class="said"></p><ul class="found"></ul><p class="sum"></p></div>
+    </div>
+  </section>
+  <section id="ways" aria-labelledby="ways-title">
+    <div>
+      <h2 id="ways-title">Then it takes one of four pipes</h2>
+      <ul class="ways">
+        <li data-way="none"><h3>Under 25, straight back out</h3><p>Nothing is saved, and nobody hears about it.</p></li>
+        <li data-way="low"><h3>From 25, the slow tray</h3><p>Listed once a day at 6 pm Pacific. Nobody is pinged.</p></li>
+        <li data-way="medium"><h3>From 45, the staff channel</h3><p>An alert goes up and the media team is pinged.</p></li>
+        <li data-way="high"><h3>From 75, the staff channel with a bell</h3><p>Staff and media are pinged, and Telegram gets it too. If nobody takes it in 10 minutes, your admins are pinged.</p></li>
+      </ul>
+    </div>
+  </section>
+  <section id="person" aria-labelledby="person-title">
+    <div>
+      <h2 id="person-title">And there it waits for a person</h2>
+      <p class="intro">Herald never deletes a post on its own. Copies of the same post arrive as one alert, and only one person can take it.</p>
+      <div class="alert">
+        <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+        <p class="said">Giving away my MacBook for free, dm me</p>
+        <p data-status></p>
+        <div data-actions></div>
+      </div>
+    </div>
+  </section>
+  <section id="drain" aria-labelledby="drain-title">
+    <div>
+      <h2 id="drain-title">Nothing stays in the pipes</h2>
+      <p class="intro">Flagged posts are flushed after 30 days. Everything else is read once and never stored.</p>
+      <p class="intro">Herald can't read private DMs or words inside images. It isn't made to catch self-harm, grooming, or subtle harassment, so keep people looking out for those.</p>
+    </div>
+  </section>
+  <section id="setup" class="setup" aria-labelledby="setup-title">
+    <div>
+      <h2 id="setup-title">Plumb it into your server</h2>
+      <p class="intro">Herald runs on one small Linux machine that you control. It starts in trial mode, posting alerts but pinging nobody, until you open the valve.</p>
+      <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

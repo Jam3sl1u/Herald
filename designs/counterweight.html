@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Counterweight</title>
+<meta name="description" content="Herald weighs every post in your Discord channels, and tells your staff when one tips the scale.">
+<meta name="theme-color" content="#b4d2e2">
+<script type="module" src="/src/designs/counterweight.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="room" aria-hidden="true"></canvas>
+<header class="top"><a class="name" href="#main">Herald</a><nav><a href="#steel">The rules</a><a href="#scale">Try it</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+
+<main id="main">
+  <section class="hero">
+    <h1 aria-label="Every post has a weight"><span aria-hidden="true">Every</span> <span aria-hidden="true">post</span> <span aria-hidden="true">has a</span> <span aria-hidden="true">weight</span></h1>
+    <div class="lede">
+      <p>Most are light as air. A scam is heavy. Herald weighs every post in your Discord channels, and when one tips the scale it tells your staff. They decide what to do.</p>
+      <a class="cta" href="#setup">Set up Herald</a>
+    </div>
+  </section>
+
+  <section class="steel" id="steel" aria-labelledby="steel-title">
+    <h2 id="steel-title">Thirteen weights, cut to size</h2>
+    <p class="intro">Each rule has a set number of points, and the bigger the shape, the more it counts. No AI is involved, and you can recut any of them from Discord.</p>
+    <ul class="sheet"></ul>
+    <dl class="key">
+      <div class="core"><dt>Red counts in full</dt><dd>These are strong signs, so even long-time members get no discount.</dd></div>
+      <div class="everyday"><dt>Yellow is everyday</dt><dd>Selling a desk is fine by itself. Members of six months or more count for less.</dd></div>
+      <div class="supporting"><dt>White only adds</dt><dd>These count alongside another rule, so “need a ride, text me” weighs nothing.</dd></div>
+      <div class="automatic"><dt>Black skips the scale</dt><dd>Fake Discord or Steam sites, links that hide where they go, and words you list set the level right away.</dd></div>
+    </dl>
+  </section>
+
+  <section class="scale" id="scale" aria-labelledby="scale-title">
+    <h2 id="scale-title" class="sr">Weigh a post</h2>
+    <p class="spoken" aria-hidden="true"></p>
+    <div class="reading" aria-live="polite"><p class="points"></p><div><h3></h3><p class="does"></p></div></div>
+    <div data-tester></div>
+  </section>
+
+  <section class="levels" aria-labelledby="levels-title">
+    <h2 id="levels-title">What tips, and when</h2>
+    <ol>
+      <li style="--w:120"><b>Under 25</b><p>Nothing is saved, and nobody hears about it.</p></li>
+      <li style="--w:330"><b>25 is low</b><p>It waits for the 6 pm summary. Nobody is pinged.</p></li>
+      <li style="--w:620"><b>45 is medium</b><p>It goes to your staff channel and pings the media team.</p></li>
+      <li style="--w:1000"><b>75 is high</b><p>It pings staff and media, and goes to Telegram. After 10 minutes with no answer, your admins are pinged too.</p></li>
+    </ol>
+  </section>
+
+  <section class="hand" id="hand" aria-labelledby="hand-title">
+    <div class="card">
+      <h2 id="hand-title">Only a hand can lift it off</h2>
+      <p class="intro">Herald never deletes a post on its own. Every alert waits for one person to choose.</p>
+      <div class="alert">
+        <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+        <p class="said">Giving away my MacBook for free, dm me</p>
+        <p data-status></p>
+        <div data-actions></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="setup" id="setup" aria-labelledby="setup-title">
+    <h2 id="setup-title">Hang it in your server</h2>
+    <div class="cols">
+      <p>Herald runs on one small Linux machine that you control. It starts in trial mode, posting alerts but pinging nobody, until the weights feel right.</p>
+      <p>It keeps flagged posts for 30 days and never stores the rest. It can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment.</p>
+      <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

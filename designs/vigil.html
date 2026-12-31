@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Vigil</title>
+<meta name="description" content="One night over a sleeping town, from the moment a scam lands in four channels to the day Herald forgets it.">
+<meta name="theme-color" content="#0b1b52">
+<script type="module" src="/src/designs/vigil.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header class="top"><a class="name" href="#main">Herald</a><p class="clock" aria-hidden="true">1:47 am</p><nav><a href="#setup">Set up</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+<main id="main">
+  <section class="beat hero" data-time="107">
+    <div>
+      <h1>Keeping watch over your server by night</h1>
+      <div class="lede">
+        <p>It's 1:47 am and your staff are asleep. Herald checks every post in the Discord channels you choose, and wakes someone when one looks like a scam.</p>
+        <a class="cta" href="#sam">Follow the next ten minutes</a>
+      </div>
+    </div>
+  </section>
+  <section class="beat right" id="sam" data-time="107">
+    <div>
+      <h2>One post turns up in four channels</h2>
+      <p>@sam offers a free MacBook in #rides, then #drivers, #general, and #events. Among everything else people said tonight, it's easy to miss.</p>
+    </div>
+  </section>
+  <section class="beat" data-time="107.09">
+    <div>
+      <h2>Four copies go in, one call comes out</h2>
+      <p>Within five seconds, Herald adds up its fixed points and raises a single alert. There is no AI, so the same post always gets the same score.</p>
+      <dl class="tally">
+        <div style="--worth:45"><dt>Same message in 3 or more channels</dt><dd>45</dd></div>
+        <div style="--worth:40"><dt>Pricey item for free</dt><dd>40</dd></div>
+        <div style="--worth:9"><dt>Asks for a DM</dt><dd>9</dd></div>
+      </dl>
+      <p>That makes 94. Anything from 75 pings staff and media at once, on Discord and on Telegram.</p>
+    </div>
+  </section>
+  <section class="beat right" data-time="117">
+    <div>
+      <h2>Nobody answers, so it calls louder</h2>
+      <p>After ten minutes, Herald pings everyone on your admin list, once. Sam's post is still up. Herald never deletes anything by itself.</p>
+    </div>
+  </section>
+  <section class="beat" data-time="119">
+    <div>
+      <h2>You're awake, so it's your call</h2>
+      <div class="alert">
+        <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+        <p class="said">Giving away my MacBook for free, dm me</p>
+        <p data-status></p>
+        <div data-actions></div>
+      </div>
+    </div>
+  </section>
+  <section class="beat right" data-time="450" data-tone="day">
+    <div>
+      <h2>Sam wakes up to one message</h2>
+      <blockquote>
+        <p>Hi, a staff member in <b>your server</b> removed your message in <b>#rides</b>, <b>#drivers</b>, <b>#general</b> and <b>#events</b> because it looked like a scam or spam. Please don't post it again.</p>
+        <p>If you didn't write it, someone may have access to your account. Change your password and turn on two-factor login.</p>
+        <p>If you think this was a mistake, please message a staff member in the server. Replies here aren't read.</p>
+      </blockquote>
+      <p>Herald sends it once, with no links in it.</p>
+    </div>
+  </section>
+  <section class="beat" data-time="1080" data-tone="dusk">
+    <div>
+      <h2>Small news waits until six</h2>
+      <p>A post worth 25 to 44 points never wakes anyone. Herald lists those once a day at 6 pm Pacific, without names, and skips quiet days.</p>
+      <ul class="summary"><li><b>#events</b> Selling something, moves people to text</li><li><b>#general</b> Pricey item for free</li><li><b>#drivers</b> Unknown link</li></ul>
+      <p class="fine">An example of a daily summary.</p>
+    </div>
+  </section>
+  <section class="beat end" id="setup" data-time="month">
+    <div>
+      <h2>One moon later, the scrolls are blank</h2>
+      <div class="terms">
+        <p>Herald erases flagged posts after 30 days and never stores the rest. It runs on one small Linux machine that you control, and pings nobody until you turn trial mode off.</p>
+        <p>It can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment.</p>
+      </div>
+      <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Blazon</title>
+<meta name="description" content="Herald reads every post in your Discord channels and shows staff what is wrong with the risky ones at a glance.">
+<meta name="theme-color" content="#0a5a44">
+<script type="module" src="/src/designs/blazon.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+  <section class="hero field" data-line="indented" data-way="pale">
+    <div class="face">
+      <header class="top"><a class="name" href="#main">Herald</a><nav><a href="#signs">Signs</a><a href="#draw">Draw your own</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+      <h1>Know a scam by its colors</h1>
+      <div class="lede">
+        <p>A herald once stood at the edge of the field and named every shield that rode in. This one stands in your Discord, reads every post, and tells your staff which ones to worry about. It never deletes anything by itself.</p>
+      </div>
+    </div>
+    <canvas id="standard" aria-hidden="true"></canvas>
+    <a class="cta" href="#setup">Set up Herald</a>
+  </section>
+
+  <section class="signs" id="signs" aria-labelledby="signs-title">
+    <div class="intro"><h2 id="signs-title">Sixteen signs of trouble</h2><p>Each rule Herald checks has its own sign and its own points. The rules are fixed and there is no AI, so the same post always bears the same arms.</p></div>
+    <ul class="roll"></ul>
+  </section>
+
+  <section class="draw" id="draw" aria-labelledby="draw-title">
+    <div class="easel"><canvas id="arms" aria-hidden="true"></canvas></div>
+    <div class="words">
+      <h2 id="draw-title">Draw up the arms</h2>
+      <p class="intro">Write a post, and see what it would carry into your server.</p>
+      <div data-tester></div>
+      <div class="result" aria-live="polite"><p class="blazon"></p><p class="verdict"></p></div>
+    </div>
+  </section>
+
+  <section class="levels" aria-labelledby="levels-title">
+    <h2 id="levels-title" class="sr">Three levels</h2>
+    <article class="low"><h3>Low</h3><p class="from">from 25 points</p><p>Waits for the daily summary at 6 pm Pacific. Nobody is pinged.</p></article>
+    <article class="medium"><h3>Medium</h3><p class="from">from 45 points</p><p>Goes to your staff channel and pings the media team.</p></article>
+    <article class="high"><h3>High</h3><p class="from">from 75 points</p><p>Pings staff and media, and goes to Telegram. After 10 minutes with no answer, it pings your admins.</p></article>
+    <p class="note">Engravers used dots, slanted lines, and upright lines to print colors in black ink. Here they do the same job for anyone who can't tell the three colors apart.</p>
+  </section>
+
+  <section class="court field" data-line="embattled" data-way="fess">
+    <div class="face">
+      <h2>Herald announces. <br>You judge.</h2>
+      <p>One alert covers every copy of a post, and only one person can take it.</p>
+    </div>
+    <div class="alert">
+      <div class="crest" aria-hidden="true"></div>
+      <div>
+        <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+        <p class="said">Giving away my MacBook for free, dm me</p>
+        <p data-status></p>
+        <div data-actions></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="setup" id="setup" aria-labelledby="setup-title">
+    <canvas id="line" aria-hidden="true"></canvas>
+    <div class="ground">
+      <h2 id="setup-title">Raise it over your server</h2>
+      <div>
+        <p>Herald runs on one small Linux machine that you control. It starts in trial mode, posting alerts but pinging nobody, until you turn that off.</p>
+        <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+      </div>
+      <div>
+        <p>Flagged posts are deleted after 30 days, and the rest are never stored. Herald can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment.</p>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

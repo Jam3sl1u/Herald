@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Night watch</title>
+<meta name="description" content="Follow one scam from 1:47 am, when nobody is watching, to the moment Herald forgets it.">
+<meta name="theme-color" content="#16257d">
+<script type="module" src="/src/designs/night-watch.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header class="top"><a class="name" href="#main">Herald</a><p class="clock" aria-hidden="true">1:47 am</p><nav><a href="#setup">Set up</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+<main id="main">
+  <section class="beat hero" data-time="107">
+    <div>
+      <h1>It's 1:47 am, and nobody is watching #rides</h1>
+      <p>Except Herald. It checks every post in the Discord channels you choose for scams and spam, at any hour, and gets a person when one matters.</p>
+      <a class="cta" href="#sam">See what happens next</a>
+    </div>
+  </section>
+  <section class="beat right" id="sam" data-time="107">
+    <div>
+      <h2>Sam's account gives away a MacBook</h2>
+      <p>“Giving away my MacBook for free, dm me.” The same words land in four channels, one after another.</p>
+    </div>
+  </section>
+  <section class="beat" data-time="107">
+    <div>
+      <h2>Five seconds later, staff have one alert</h2>
+      <p>One, not four. Herald adds up its fixed rules, with no AI involved.</p>
+      <dl class="sum"><div><dt>Same message in 3 or more channels</dt><dd>45</dd></div><div><dt>Pricey item for free</dt><dd>40</dd></div><div><dt>Asks for a DM, less for a long-time member</dt><dd>9</dd></div><div><dt>Total</dt><dd>94</dd></div></dl>
+      <p>Anything from 75 pings staff and media right away, on Discord and on Telegram.</p>
+    </div>
+  </section>
+  <section class="beat right" data-time="117">
+    <div>
+      <h2>Ten minutes pass with no answer</h2>
+      <p>So Herald pings everyone on your admin list, once. It still hasn't touched the post, and it won't until someone says so.</p>
+    </div>
+  </section>
+  <section class="beat" data-time="119">
+    <div>
+      <h2>You pick up, and you decide</h2>
+      <div class="alert">
+        <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+        <p class="said">Giving away my MacBook for free, dm me</p>
+        <p data-status></p>
+        <div data-actions></div>
+      </div>
+    </div>
+  </section>
+  <section class="beat right" data-time="450" data-tone="day">
+    <div>
+      <h2>Sam finds out over breakfast</h2>
+      <blockquote>
+        <p>Hi, a staff member in <b>your server</b> removed your message in <b>#rides</b>, <b>#drivers</b>, <b>#general</b> and <b>#events</b> because it looked like a scam or spam. Please don't post it again.</p>
+        <p>If you didn't write it, someone may have access to your account. Change your password and turn on two-factor login.</p>
+        <p>If you think this was a mistake, please message a staff member in the server. Replies here aren't read.</p>
+      </blockquote>
+      <p>One message, sent once, with no links in it.</p>
+    </div>
+  </section>
+  <section class="beat" data-time="1080" data-tone="day">
+    <div>
+      <h2>The small stuff can wait until six</h2>
+      <p>Posts worth 25 to 44 points never wake anyone. They come as one list at 6 pm Pacific, without names, and not at all on quiet days.</p>
+      <ul class="summary"><li><b>#events</b> Selling something, moves people to text</li><li><b>#general</b> Pricey item for free</li><li><b>#drivers</b> Unknown link</li></ul>
+      <p class="fine">An example of a daily summary.</p>
+    </div>
+  </section>
+  <section class="beat end" id="setup" data-time="forgotten" data-tone="day">
+    <div>
+      <h2>Thirty days on, Herald has forgotten all of it</h2>
+      <p>Flagged posts are erased after 30 days, and the rest were never stored. Herald runs on one small Linux machine that you control, and it pings nobody until you turn trial mode off.</p>
+      <p>It can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment. Keep people looking out for those.</p>
+      <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

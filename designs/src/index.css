@@ -1,0 +1,43 @@
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource-variable/anybody/standard.css';
+@import '@fontsource-variable/sofia-sans/wght.css';
+@import '@fontsource-variable/grenze-gotisch/wght.css';
+@import '@fontsource-variable/gabarito/wght.css';
+@import '@fontsource-variable/piazzolla/standard.css';
+@import '@fontsource-variable/reem-kufi/wght.css';
+@import '@fontsource-variable/texturina/standard.css';
+@import '@fontsource/special-gothic-expanded-one/400.css';
+@import '@fontsource-variable/geologica/full.css';
+@import './kit/base.css';
+
+:root { --gutter: clamp(16px, 3vw, 48px); }
+body { background: #e9e9ed; color: #16161a; font: 430 1.0625rem/1.45 'Hanken Grotesk Variable', system-ui, sans-serif; }
+#list { padding: clamp(28px, 4vw, 64px) var(--gutter) 90px; }
+header { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px 6vw; align-items: end; }
+h1 { font-size: clamp(2.9rem, 7.6vw, 8rem); line-height: .9; letter-spacing: -.05em; font-weight: 560; text-wrap: balance; }
+header p { font-size: 1.1875rem; max-width: 35rem; }
+h2 { font-size: 1.5rem; font-weight: 600; letter-spacing: -.02em; margin: clamp(56px, 6vw, 96px) 0 18px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(30px, 3vw, 48px) clamp(12px, 1.5vw, 24px); }
+.grid a { display: block; text-decoration: none; }
+.frames { display: block; aspect-ratio: 1.6; background: #d4d4da center 0 / 100% auto no-repeat; background-position-y: calc(var(--frame, 0) * 25%); }
+.grid a:hover .frames, .grid a:focus-visible .frames { outline: 3px solid #16161a; outline-offset: 3px; }
+.grid a:focus-visible { outline: none; }
+.grid h3 { font-size: 2.1rem; line-height: 1.05; margin: 1rem 0 .3rem; font-weight: 600; letter-spacing: -.02em; }
+.grid p { max-width: 34rem; }
+.grid .made { margin-top: .4rem; color: #55555f; }
+
+#viewer { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #16161a; }
+#viewer[hidden] { display: none; }
+#viewer nav { display: flex; align-items: center; gap: 4px; background: #e9e9ed; padding: 0 8px; }
+#viewer nav a { padding: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+#viewer nav a:hover { text-decoration: underline; text-underline-offset: .25em; }
+#viewer nav p { margin: 0 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#viewer nav span { margin-left: .8em; color: #55555f; }
+iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+:focus-visible { outline: 3px solid #16161a; outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  header { grid-template-columns: minmax(0, 1fr); }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  #viewer nav span { display: none; }
+}

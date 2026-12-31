@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: True colors</title>
+<meta name="description" content="Scams sail under false colors. Herald checks every post in your Discord channels and shows staff what it is really carrying.">
+<meta name="theme-color" content="#f3f1fb">
+<script type="module" src="/src/designs/true-colors.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+  <section class="hero">
+    <canvas class="plate" id="great" aria-hidden="true"></canvas>
+    <header class="top"><a class="name lit" href="#main">Herald</a><nav><a class="lit" href="#signs">Signs</a><a class="lit" href="#print">Print one</a><a class="lit" href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+    <h1 class="lit">Scams sail under false colors</h1>
+    <div class="lede">
+      <p class="lit">Printers once had only black ink, so they drew each color of a coat of arms as its own pattern of lines. Herald reads posts the way you'd read that print: it knows what each sign stands for. Move the lamp to see it too.</p>
+      <a class="cta" href="#setup">Set up Herald</a>
+    </div>
+  </section>
+
+  <section class="levels" aria-labelledby="levels-title">
+    <div class="intro"><h2 id="levels-title" class="lit">Three patterns to know</h2><p class="lit">Fixed rules add up points for every post in the Discord channels you choose. There is no AI, so the same post always prints the same plate.</p></div>
+    <div class="trio">
+      <article><canvas class="plate" data-level="low" aria-hidden="true"></canvas><h3 class="lit">Dots are low</h3><p class="lit">From 25 points. Listed once a day at 6 pm Pacific, and nobody is pinged.</p></article>
+      <article><canvas class="plate" data-level="medium" aria-hidden="true"></canvas><h3 class="lit">Slanted lines are medium</h3><p class="lit">From 45 points. Goes to your staff channel and pings the media team.</p></article>
+      <article><canvas class="plate" data-level="high" aria-hidden="true"></canvas><h3 class="lit">Upright lines are high</h3><p class="lit">From 75 points. Pings staff and media, and goes to Telegram. After 10 minutes with no answer, it pings your admins.</p></article>
+    </div>
+  </section>
+
+  <section class="print" id="print" aria-labelledby="print-title">
+    <canvas class="plate" id="own" aria-hidden="true"></canvas>
+    <div>
+      <h2 id="print-title">Print a post</h2>
+      <p>Herald's own rules cut the plate, right here on the page. Hold the lamp over it to see the colors.</p>
+      <div data-tester></div>
+      <div class="caption" aria-live="polite"><p class="blazon"></p><p class="verdict"></p></div>
+    </div>
+  </section>
+
+  <section class="signs" id="signs" aria-labelledby="signs-title">
+    <h2 id="signs-title" class="lit">Sixteen signs, and what they carry</h2>
+    <ul class="stamps"></ul>
+  </section>
+
+  <section class="desk" aria-labelledby="desk-title">
+    <div>
+      <h2 id="desk-title" class="lit">You strike the colors, not Herald</h2>
+      <p class="lit">Herald never deletes a post by itself. Copies of the same post make one alert, and only one person can take it.</p>
+    </div>
+    <div class="alert">
+      <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+      <p class="said">Giving away my MacBook for free, dm me</p>
+      <p data-status></p>
+      <div data-actions></div>
+    </div>
+  </section>
+
+  <section class="setup" id="setup" aria-labelledby="setup-title">
+    <h2 id="setup-title">Put Herald on watch</h2>
+    <div>
+      <p>It runs on one small Linux machine that you control, and starts in trial mode, posting alerts but pinging nobody. Flagged posts are deleted after 30 days, and the rest are never stored.</p>
+      <p>It can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment.</p>
+      <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,71 @@
+@import '@fontsource-variable/piazzolla/standard.css';
+@import '../kit/base.css';
+
+:root { --text: #f1f3ff; --card: #f6f7ff; --ink: #131d59; --coral: #ff6b57; --gutter: clamp(20px, 5vw, 88px); }
+body { background: #16257d; color: var(--text); font: 440 1.25rem/1.45 'Piazzolla Variable', Georgia, serif; font-optical-sizing: auto; transition: color .5s; }
+body[data-tone='day'] { --text: #131d59; }
+.no-webgl body { background: #16257d; }
+.no-webgl body[data-tone='day'] { background: #f9cdb9; }
+#sky { position: fixed; inset: 0; width: 100%; height: 100lvh; }
+main { position: relative; z-index: 1; }
+h1, h2 { font-weight: 620; letter-spacing: -.022em; word-spacing: .05em; line-height: .94; text-wrap: balance; }
+h1 { font-size: clamp(3.3rem, 6.9vw, 7.8rem); max-width: 14ch; }
+h2 { font-size: clamp(2.7rem, 4.9vw, 5.4rem); }
+a:focus-visible, button:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+
+.top { position: fixed; inset: 0 0 auto; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; padding: 18px calc(var(--gutter) - .8rem); pointer-events: none; }
+.top > * { pointer-events: auto; display: flex; align-items: center; }
+.top a { text-decoration: none; }
+.top > * { justify-self: start; background: var(--card); color: var(--ink); border-radius: 4px; padding: .3rem .8rem .4rem; }
+.top > nav { justify-self: end; }
+.top nav { display: flex; gap: clamp(16px, 2.4vw, 36px); justify-content: end; }
+.top nav a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.top .name { font-size: 1.5rem; font-weight: 800; letter-spacing: -.035em; }
+.clock { font-size: 1.5rem; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums lining-nums; }
+
+/* The words wait at the bottom of the window for as long as their moment lasts. */
+.beat { min-height: 165svh; padding: 0 var(--gutter); display: flex; align-items: end; }
+.beat > div { position: sticky; bottom: 0; padding-bottom: clamp(36px, 7svh, 72px); }
+.beat > div { width: min(36rem, 100%); }
+.beat.right { justify-content: end; }
+.hero { min-height: 128svh; align-items: start; }
+.hero > div { position: static; }
+.hero > div { min-height: 100svh; width: 100%; padding: 104px 0 44px; display: flex; flex-direction: column; align-items: start; justify-content: end; }
+.hero p { max-width: 33rem; margin-top: 1.4rem; }
+.beat p { max-width: 33rem; }
+h2 + * { margin-top: 1.5rem; }
+.cta { display: inline-block; margin-top: 1.5rem; padding: .8rem 1.5rem .9rem; border-radius: 4px; background: var(--coral); color: #2a0712; font-weight: 700; text-decoration: none; transition: background .25s, color .25s; }
+.cta:hover { background: var(--card); color: var(--ink); }
+
+.sum { margin: 1.4rem 0; }
+.sum div { display: flex; justify-content: space-between; gap: 1.5rem; padding: .55rem 0; border-bottom: 1.5px solid #ffffff5c; }
+.sum div:last-child { border: 0; font-weight: 750; font-size: 1.75rem; }
+.sum dd { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+
+.alert, blockquote { background: var(--card); color: var(--ink); border-radius: 4px; padding: clamp(22px, 2.6vw, 36px); margin: 1.8rem 0 0; }
+blockquote { font-size: 1.1875rem; display: grid; gap: .8rem; }
+blockquote + p { margin-top: 1rem; }
+.said { font-size: 1.9rem; line-height: 1.05; font-weight: 680; letter-spacing: -.02em; margin: .6rem 0 .9rem; }
+.alert[data-state='deleted'] .said { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .55; }
+[data-status] { margin-bottom: 1rem; }
+[data-actions] { display: flex; flex-wrap: wrap; gap: 10px; }
+[data-actions] button { min-height: 50px; padding: .3rem 1.2rem .4rem; border: 2px solid var(--ink); border-radius: 4px; background: none; font-weight: 700; }
+[data-actions] .main { background: var(--coral); border-color: var(--coral); color: #2a0712; }
+[data-actions] button:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+.summary { margin: 1.4rem 0 .8rem; background: var(--card); border-radius: 4px; padding: 10px 26px; }
+.summary li { padding: .7rem 0; }
+.summary li + li { border-top: 1.5px solid #131d5933; }
+.fine { font-size: 1.0625rem; }
+.end { min-height: 125svh; }
+.end > div { width: min(56rem, 100%); }
+.end h2 { font-size: clamp(3rem, 7.6vw, 8.2rem); }
+.end p + p { margin-top: 1rem; }
+
+@media (max-width: 760px) {
+  body { font-size: 1.125rem; }
+  .top nav a:first-child { display: none; }
+  .beat { padding-bottom: 0; }
+  h1 { font-size: 15.4vw; }
+}
+@media (prefers-reduced-motion: reduce) { body, .cta { transition: none; } }

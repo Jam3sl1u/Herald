@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Counterfeit</title>
+<meta name="description" content="Herald checks your Discord channels for scams and spam, and leaves every decision to your staff.">
+<meta name="theme-color" content="#e4ebe6">
+<script type="module" src="/src/designs/counterfeit.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="press" aria-hidden="true"></canvas>
+
+<header class="top">
+  <a class="name lit" href="#main">Herald</a>
+  <nav><a class="lit" href="#checks">What it checks</a><a class="lit" href="#desk">Who decides</a><a class="lit" href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <h1><span class="lit">A scam is a</span> <span class="lit">forged message</span></h1>
+    <div class="lede">
+      <p class="lit">Herald holds every post in your Discord channels up to the light. When one looks like a scam or spam, your staff hear about it within five seconds, and they decide what happens.</p>
+      <a class="cta" href="#setup">Set up Herald</a>
+    </div>
+    <figure class="specimen">
+      <figcaption class="lit">Looks like a gift from Discord.</figcaption>
+      <p class="post swap">
+        <span class="a">free nitro <br>https://dlscord<wbr>-gift.com/x</span>
+        <span class="b" aria-hidden="true">free nitro <br>https://d<mark>l</mark>scord<wbr>-gift.com/x</span>
+      </p>
+      <p class="truth swap"><span class="b">That's an L, not an i.</span></p>
+    </figure>
+  </section>
+
+  <section class="notes" aria-labelledby="notes-title">
+    <h2 id="notes-title" class="lit">Every post has a face value</h2>
+    <p class="intro lit">Fixed rules add up points. There is no AI, so the same post always gets the same answer, and you can change what each rule is worth.</p>
+    <div class="fan">
+      <article class="note low"><svg aria-hidden="true"></svg><p class="value">25</p><div><h3>Low</h3><p>Listed once a day at 6 pm Pacific. Nobody is pinged.</p></div></article>
+      <article class="note medium"><svg aria-hidden="true"></svg><p class="value">45</p><div><h3>Medium</h3><p>Goes to your staff channel and pings the media team.</p></div></article>
+      <article class="note high"><svg aria-hidden="true"></svg><p class="value">75</p><div><h3>High</h3><p>Pings staff and media, and goes to Telegram. If nobody takes it in 10 minutes, your admins are pinged.</p></div></article>
+    </div>
+  </section>
+
+  <section class="checks" id="checks" aria-labelledby="checks-title">
+    <div class="side">
+      <h2 id="checks-title" class="lit">Try to pass a fake</h2>
+      <p class="lit">Write a post, or start from one of these. Herald's own rules run right here on the page.</p>
+      <div data-tester></div>
+    </div>
+    <div class="proof" aria-live="polite">
+      <svg class="weave" aria-hidden="true"></svg>
+      <p class="printed"></p>
+      <ul class="found"></ul>
+      <div class="total"><p class="value"></p><div><h3></h3><p></p></div></div>
+    </div>
+  </section>
+
+  <section class="desk" id="desk" aria-labelledby="desk-title">
+    <div class="side">
+      <h2 id="desk-title" class="lit">Only a person can take it out of circulation</h2>
+      <p class="lit">Herald never deletes on its own. Each alert gives your staff two choices, and only one person can own it.</p>
+      <p class="lit">Four copies in four channels make one alert, not four.</p>
+    </div>
+    <div class="alert">
+      <div class="shred" aria-hidden="true"></div>
+      <div class="slip">
+        <p class="who"><b>@sam</b> joined 1 year 11 months ago</p>
+        <p class="said">Giving away my MacBook for free, dm me</p>
+        <p class="where">Posted 4 times: #rides, #drivers, #general, #events</p>
+      </div>
+      <p data-status></p>
+      <div data-actions></div>
+    </div>
+  </section>
+
+  <section class="burn" aria-labelledby="burn-title">
+    <h2 id="burn-title" class="lit">After 30 days, the evidence is destroyed</h2>
+    <dl>
+      <div><dt class="lit">What Herald keeps</dt><dd class="lit">Only flagged posts, for 30 days. Everything else is read once and forgotten.</dd></div>
+      <div><dt class="lit">What it can't see</dt><dd class="lit">Private DMs, and words inside images.</dd></div>
+      <div><dt class="lit">What it isn't for</dt><dd class="lit">Self-harm, grooming, or subtle harassment. Fixed rules do those badly, so keep people watching for them.</dd></div>
+    </dl>
+  </section>
+
+  <section class="setup" id="setup" aria-labelledby="setup-title">
+    <h2 id="setup-title" class="lit">Put it on your own server</h2>
+    <p class="lit">Herald runs on one small Linux machine that you control. It starts in trial mode, so it posts alerts but pings nobody until you say so.</p>
+    <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+  </section>
+</main>
+</body>
+</html>

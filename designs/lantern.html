@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herald: Lantern</title>
+<meta name="description" content="Scams glitter. Herald holds a light to every post in your Discord channels and tells staff which ones are fool's gold.">
+<meta name="theme-color" content="#2a0c22">
+<script type="module" src="/src/designs/lantern.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+  <canvas id="wall" aria-hidden="true"></canvas>
+  <p id="tag" aria-hidden="true"></p>
+  <header class="top" data-niche><a class="name" href="#main">Herald</a><nav><a href="#hold">Try a post</a><a href="#setup">Set up</a><a href="https://github.com/Jam3sl1u/Herald">GitHub</a></nav></header>
+
+  <section class="hero">
+    <div class="niche" data-niche>
+      <h1 class="cut">All that glitters is not Nitro</h1>
+      <div class="lede">
+        <p>Scams dress up as gifts. Herald holds a light to every post in the Discord channels you choose, and tells your staff within five seconds when one is fool's gold.</p>
+        <a class="cta" href="#setup">Set up Herald</a>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="rules-title">
+    <div class="niche end" data-niche>
+      <h2 id="rules-title" class="cut">What gives them away</h2>
+      <p>Each sign is worth a fixed number of points, and Herald adds them up. There is no AI, so the same post always gets the same answer.</p>
+      <dl class="signs"></dl>
+    </div>
+  </section>
+
+  <section id="hold" aria-labelledby="hold-title">
+    <div class="niche wide try" data-niche>
+      <div>
+        <h2 id="hold-title" class="cut">Hold up a post</h2>
+        <div data-tester></div>
+      </div>
+      <div><div class="slot" id="own"><p></p></div><p class="result" aria-live="polite"></p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="levels-title">
+    <div class="niche wide" data-niche>
+      <h2 id="levels-title" class="cut">The brighter it shines, the louder the call</h2>
+      <ul class="levels">
+        <li><div class="slot" data-post="3"><p></p></div><h3>Low, from 25 points</h3><p>Listed once a day at 6 pm Pacific. Nobody is pinged.</p></li>
+        <li><div class="slot" data-post="2"><p></p></div><h3>Medium, from 45</h3><p>Goes to your staff channel and pings the media team.</p></li>
+        <li><div class="slot" data-post="1"><p></p></div><h3>High, from 75</h3><p>Pings staff and media, and goes to Telegram. After 10 minutes with no answer, it pings your admins.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="person-title">
+    <div class="niche end" data-niche>
+      <h2 id="person-title" class="cut">You take it off the wall</h2>
+      <p>Herald never deletes a post by itself. Copies of the same post make one alert, and only one person can take it.</p>
+      <div class="alert">
+        <div class="slot" id="taken"><p></p></div>
+        <p><b>@sam</b> posted this in #rides, #drivers, #general, and #events</p>
+        <p data-status></p>
+        <div data-actions></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="last" id="setup" aria-labelledby="setup-title">
+    <div class="window" data-niche>
+      <h2 id="setup-title">Keep a light on in your server</h2>
+      <div>
+        <p>Herald runs on one small Linux machine that you control. It starts in trial mode, posting alerts but pinging nobody. Flagged posts are deleted after 30 days, and the rest are never stored.</p>
+        <p>It can't read private DMs or words inside images, and it isn't made to catch self-harm, grooming, or subtle harassment.</p>
+        <a class="cta" href="https://github.com/Jam3sl1u/Herald">Get Herald on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
