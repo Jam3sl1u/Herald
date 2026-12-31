@@ -211,7 +211,7 @@ A throwaway version of these rules gave these results across 44 sample messages.
 
 ### Stack
 
-TypeScript on Node 22.12+, matching Chariot, with `discord.js` 14, `better-sqlite3`, and `luxon`. Run with `tsx` and test with Node's built-in runner. Telegram needs only `fetch`.
+TypeScript on Node 22.14+ (the oldest version `better-sqlite3` 13 runs on) with `discord.js` 14, `better-sqlite3`, and `luxon`. Run with `tsx` and test with Node's built-in runner. Telegram needs only `fetch`.
 
 ### Files
 
@@ -255,32 +255,42 @@ CREATE TABLE alerts (
   author_id        TEXT NOT NULL,
   author_name      TEXT,                      -- NULL once expired
   content          TEXT,                      -- NULL once expired
-  fingerprint      TEXT NOT NULL,             -- SHA-256 of the normalized message
+  joined_at        INTEGER,                   -- when the member joined, if known
+  fingerprint      TEXT NOT NULL,             -- SHA-256 of the cleaned message
   level            TEXT NOT NULL CHECK (level IN ('low','medium','high')),
   score            INTEGER NOT NULL,
-  reasons          TEXT NOT NULL,             -- JSON [{rule, points}]
+  reasons          TEXT NOT NULL,             -- JSON [{rule, points}] or [{rule, level}]
+  edited           INTEGER NOT NULL DEFAULT 0,
+  flagged_by       TEXT,                      -- set when staff flagged it by hand
   status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','claimed','deleted')),
   claimed_by       TEXT,
   deleted_by       TEXT,
+  deleted_at       INTEGER,
+  warning          TEXT CHECK (warning IN ('pending','sent','failed','unconfirmed')),
   staff_channel_id TEXT,                      -- NULL for low alerts, which have no post
   staff_message_id TEXT,
-  warning          TEXT CHECK (warning IN ('pending','sent','failed','unconfirmed')),
+  dirty            INTEGER NOT NULL DEFAULT 1, -- the staff post needs creating or updating
+  pinged_level     TEXT,                      -- highest level already pinged for
   telegram         TEXT CHECK (telegram IN ('pending','sent','failed')),
   telegram_tries   INTEGER NOT NULL DEFAULT 0,
+  telegram_next_at INTEGER,
   high_since       INTEGER,                   -- when it became high; starts the 10 minutes
   escalated_at     INTEGER,
   created_at       INTEGER NOT NULL,          -- Unix ms
-  deleted_at       INTEGER,
-  CHECK ((status = 'deleted') = (deleted_by IS NOT NULL))
+  last_copy_at     INTEGER NOT NULL,
+  CHECK ((status = 'deleted') = (deleted_by IS NOT NULL)),
+  CHECK (status <> 'claimed' OR claimed_by IS NOT NULL)
 );
-CREATE INDEX alerts_by_author ON alerts (author_id, fingerprint, created_at);
+CREATE INDEX alerts_by_author ON alerts (author_id, fingerprint, last_copy_at);
 CREATE INDEX alerts_by_status ON alerts (status, level, created_at);
 CREATE TABLE alert_messages (
   message_id TEXT PRIMARY KEY,
   alert_id   INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
   channel_id TEXT NOT NULL,
+  posted_at  INTEGER NOT NULL,
   removed_at INTEGER
 );
+CREATE INDEX messages_by_alert ON alert_messages (alert_id);
 ```
 
 `settings` holds the staff channel, roles, admin list (user IDs), points, trial mode, last summary date, and `last_seen_at`. There is one row per setting, and each value is JSON.

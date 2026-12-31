@@ -1,0 +1,210 @@
+import Database from 'better-sqlite3';
+import { SetupError } from './log.js';
+import type { Copy } from './repeats.js';
+import { DEFAULT_POINTS, type PointRule } from './rules.js';
+import { MIGRATIONS } from './schema.js';
+import { isHigher, type Level, type Reason, type Rules } from './score.js';
+
+export type Alert = {
+  id: number;
+  authorId: string;
+  /** Null once the alert has expired. */
+  authorName: string | null;
+  content: string | null;
+  joinedAt: number | null;
+  fingerprint: string;
+  level: Level;
+  score: number;
+  reasons: Reason[];
+  edited: boolean;
+  flaggedBy: string | null;
+  status: 'open' | 'claimed' | 'deleted';
+  claimedBy: string | null;
+  deletedBy: string | null;
+  deletedAt: number | null;
+  warning: 'pending' | 'sent' | 'failed' | 'unconfirmed' | null;
+  staffChannelId: string | null;
+  staffMessageId: string | null;
+  dirty: boolean;
+  pingedLevel: Level | null;
+  telegram: 'pending' | 'sent' | 'failed' | null;
+  telegramTries: number;
+  telegramNextAt: number | null;
+  highSince: number | null;
+  escalatedAt: number | null;
+  createdAt: number;
+  lastCopyAt: number;
+};
+export type NewAlert = Pick<Alert, 'authorId' | 'fingerprint' | 'level' | 'score' | 'reasons' | 'joinedAt' | 'createdAt'> & { authorName: string; content: string; flaggedBy?: string };
+export type SavedCopy = Copy & { removedAt: number | null };
+
+export type Settings = {
+  staffChannelId: string | null;
+  staffRoles: string[];
+  mediaRoles: string[];
+  trustedRoles: string[];
+  /** People, not roles. */
+  admins: string[];
+  points: Partial<Record<PointRule, number>>;
+  trial: boolean;
+};
+const DEFAULT_SETTINGS: Settings = { staffChannelId: null, staffRoles: [], mediaRoles: [], trustedRoles: [], admins: [], points: {}, trial: true };
+
+export type TermKind = 'harmful' | 'safe_phrase' | 'good_site';
+export type Term = { value: string; level: Level | null };
+
+type Row = Record<string, unknown>;
+function toAlert(row: Row): Alert {
+  const alert = Object.fromEntries(Object.entries(row).map(([name, value]) => [name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
+  return { ...alert, reasons: JSON.parse(row.reasons as string), edited: row.edited === 1, dirty: row.dirty === 1 } as Alert;
+}
+
+/** Everything Herald remembers. All calls are synchronous, and each change is all-or-nothing. */
+export class Store {
+  readonly db: Database.Database;
+
+  constructor(path: string) {
+    this.db = new Database(path);
+    this.db.pragma('journal_mode = WAL');
+    this.db.pragma('foreign_keys = ON');
+    this.db.pragma('secure_delete = ON');
+    const version = this.db.pragma('user_version', { simple: true }) as number;
+    if (version > MIGRATIONS.length) {
+      this.db.close();
+      throw new SetupError('The database was made by a newer version of Herald. Update Herald first.');
+    }
+    this.db.transaction(() => {
+      for (const sql of MIGRATIONS.slice(version)) this.db.exec(sql);
+      this.db.pragma(`user_version = ${MIGRATIONS.length}`);
+    })();
+  }
+
+  close() { this.db.close(); }
+
+  private run(sql: string, ...values: unknown[]) { return this.db.prepare(sql).run(...values).changes; }
+  private one(sql: string, ...values: unknown[]) {
+    const row = this.db.prepare(sql).get(...values) as Row | undefined;
+    return row ? toAlert(row) : null;
+  }
+
+  // Alerts
+
+  /** Saves an alert and its copies. Returns null when every copy already belongs to another alert. */
+  createAlert(alert: NewAlert, copies: Copy[]): Alert | null {
+    return this.db.transaction(() => {
+      const fresh = copies.filter(copy => !this.alertForMessage(copy.messageId));
+      if (!fresh.length) return null;
+      const { lastInsertRowid } = this.db.prepare(`
+        INSERT INTO alerts (author_id, author_name, content, joined_at, fingerprint, level, score, reasons, flagged_by, high_since, created_at, last_copy_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        alert.authorId, alert.authorName, alert.content, alert.joinedAt, alert.fingerprint, alert.level, alert.score, JSON.stringify(alert.reasons),
+        alert.flaggedBy ?? null, alert.level === 'high' ? alert.createdAt : null, alert.createdAt, Math.max(...fresh.map(copy => copy.at)));
+      this.addCopies(Number(lastInsertRowid), fresh);
+      return this.alert(Number(lastInsertRowid));
+    })();
+  }
+
+  alert(id: number) { return this.one('SELECT * FROM alerts WHERE id = ?', id); }
+
+  alertForMessage(messageId: string) {
+    return this.one('SELECT a.* FROM alerts a JOIN alert_messages m ON m.alert_id = a.id WHERE m.message_id = ?', messageId);
+  }
+
+  /** The newest unfinished alert for this person and message whose last copy was posted at or after `since`. */
+  recentAlert(authorId: string, fingerprint: string, since: number) {
+    return this.one(`SELECT * FROM alerts WHERE author_id = ? AND fingerprint = ? AND last_copy_at >= ? AND status <> 'deleted' ORDER BY id DESC LIMIT 1`, authorId, fingerprint, since);
+  }
+
+  copies(alertId: number): SavedCopy[] {
+    return this.db.prepare('SELECT message_id AS messageId, channel_id AS channelId, posted_at AS at, removed_at AS removedAt FROM alert_messages WHERE alert_id = ? ORDER BY posted_at, message_id').all(alertId) as SavedCopy[];
+  }
+
+  /** Adds copies that are not in any alert yet, and returns how many were added. */
+  addCopies(alertId: number, copies: Copy[]): number {
+    return this.db.transaction(() => {
+      let added = 0;
+      for (const copy of copies) {
+        if (!this.run('INSERT INTO alert_messages (message_id, alert_id, channel_id, posted_at) VALUES (?, ?, ?, ?) ON CONFLICT (message_id) DO NOTHING', copy.messageId, alertId, copy.channelId, copy.at)) continue;
+        this.run('UPDATE alerts SET last_copy_at = max(last_copy_at, ?), dirty = 1 WHERE id = ?', copy.at, alertId);
+        added++;
+      }
+      return added;
+    })();
+  }
+
+  /** Moves an alert to a higher level. Returns false, changing nothing, when the new level isn't higher. */
+  raise(id: number, to: { level: Level; score: number; reasons: Reason[] }, at: number): boolean {
+    const current = this.alert(id);
+    if (!current || !isHigher(to.level, current.level)) return false;
+    this.run('UPDATE alerts SET level = ?, score = ?, reasons = ?, high_since = ?, dirty = 1 WHERE id = ?', to.level, to.score, JSON.stringify(to.reasons), to.level === 'high' ? at : null, id);
+    return true;
+  }
+
+  /** Alerts for the same person before this one. Alerts are kept for 30 days. */
+  earlierAlerts(id: number): number {
+    return this.db.prepare('SELECT count(*) FROM alerts WHERE id < ? AND author_id = (SELECT author_id FROM alerts WHERE id = ?)').pluck().get(id, id) as number;
+  }
+
+  /** Notes that a flagged message no longer exists. Returns its alert the first time, otherwise null. */
+  markRemoved(messageId: string, at: number): number | null {
+    return this.db.transaction(() => {
+      if (!this.run('UPDATE alert_messages SET removed_at = ? WHERE message_id = ? AND removed_at IS NULL', at, messageId)) return null;
+      const { id } = this.alertForMessage(messageId)!;
+      this.run('UPDATE alerts SET dirty = 1 WHERE id = ?', id);
+      return id;
+    })();
+  }
+
+  // Ownership. Each is one conditional update, and returns false when someone else got there first.
+
+  claim(id: number, by: string) {
+    return this.run(`UPDATE alerts SET status = 'claimed', claimed_by = ?, dirty = 1 WHERE id = ? AND status = 'open'`, by, id) === 1;
+  }
+  handBack(id: number, from: string) {
+    return this.run(`UPDATE alerts SET status = 'open', claimed_by = NULL, dirty = 1 WHERE id = ? AND status = 'claimed' AND claimed_by = ?`, id, from) === 1;
+  }
+  takeOver(id: number, from: string, by: string) {
+    return this.run(`UPDATE alerts SET claimed_by = ?, dirty = 1 WHERE id = ? AND status = 'claimed' AND claimed_by = ?`, by, id, from) === 1;
+  }
+  /** Records the decision to delete, before anything is deleted, so it can only happen once. */
+  markDeleted(id: number, by: string, at: number) {
+    return this.run(`UPDATE alerts SET status = 'deleted', deleted_by = ?, deleted_at = ?, warning = 'pending', dirty = 1 WHERE id = ? AND status <> 'deleted'`, by, at, id) === 1;
+  }
+
+  // Settings
+
+  get<K extends keyof Settings>(key: K): Settings[K] {
+    const value = this.db.prepare('SELECT value FROM settings WHERE key = ?').pluck().get(key) as string | undefined;
+    return value === undefined ? structuredClone(DEFAULT_SETTINGS[key]) : JSON.parse(value);
+  }
+  set<K extends keyof Settings>(key: K, value: Settings[K]) {
+    this.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
+  }
+
+  watched() { return this.db.prepare('SELECT channel_id FROM watched_channels ORDER BY rowid').pluck().all() as string[]; }
+  watch(channelIds: string[]) {
+    return this.db.transaction(() => channelIds.reduce((count, id) => count + this.run('INSERT INTO watched_channels VALUES (?) ON CONFLICT DO NOTHING', id), 0))();
+  }
+  unwatch(channelIds: string[]) {
+    return this.db.transaction(() => channelIds.reduce((count, id) => count + this.run('DELETE FROM watched_channels WHERE channel_id = ?', id), 0))();
+  }
+
+  terms(kind: TermKind) { return this.db.prepare('SELECT value, level FROM terms WHERE kind = ? ORDER BY value').all(kind) as Term[]; }
+  addTerm(kind: TermKind, value: string, level: Level | null = null): 'added' | 'updated' | 'exists' {
+    const current = this.terms(kind).find(term => term.value === value);
+    if (current?.level === level) return 'exists';
+    this.run('INSERT INTO terms (kind, value, level) VALUES (?, ?, ?) ON CONFLICT (kind, value) DO UPDATE SET level = excluded.level', kind, value, level);
+    return current ? 'updated' : 'added';
+  }
+  removeTerm(kind: TermKind, value: string) { return this.run('DELETE FROM terms WHERE kind = ? AND value = ?', kind, value) === 1; }
+
+  /** The scoring rules with every admin change applied. */
+  rules(): Rules {
+    return {
+      points: { ...DEFAULT_POINTS, ...this.get('points') },
+      harmful: this.terms('harmful').map(term => ({ value: term.value, level: term.level! })),
+      safePhrases: this.terms('safe_phrase').map(term => term.value),
+      goodSites: this.terms('good_site').map(term => term.value),
+    };
+  }
+}
