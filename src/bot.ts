@@ -45,6 +45,7 @@ export class Bot {
       'catching up': () => { if (this.guild) this.watcher.retryGap(this.guild); },
       'saving the time': () => this.saveTime(),
       'posting alerts': () => this.alerts.retry(),
+      'backup pings': () => this.alerts.backupPings(),
       'sending to Telegram': () => this.alerts.sendTelegrams(),
     });
     this.commands = new Commands(store, config.telegram !== null);
@@ -82,6 +83,7 @@ export class Bot {
     await guild.commands.set(COMMANDS);
     if (this.stopping) return;
     this.jobs.start();
+    void this.tick();
     log.info('Herald is ready.');
   }
 

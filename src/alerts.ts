@@ -14,6 +14,7 @@ const WARNING_RESULT = {
 };
 const DAY = 86_400_000;
 const SHOWN_TEXT = 2000;
+const BACKUP_AFTER_MS = 10 * 60_000;
 
 /** "1 yr 11 mo", rounded down. */
 export function timeInServer(joinedAt: number, at: number): string {
@@ -87,6 +88,62 @@ export class Alerts {
     if (failed.length) log.error(`Posting ${plural(failed.length, 'alert')}`, failed[0]);
   }
 
+  /** Pings the admin list, and tells Telegram, about high alerts nobody took within 10 minutes. */
+  async backupPings() {
+    const late = this.store.escalate(this.now() - BACKUP_AFTER_MS, this.now());
+    if (this.store.get('trial')) return this.store.clearBackupPings(this.now());
+    for (const id of this.telegram ? late : []) {
+      this.store.queueTelegram(id, this.now());
+      void this.sendTelegram(id);
+    }
+    const due = this.store.backupPingsDue();
+    if (!due.length) return;
+    const admins = await this.presentAdmins();
+    for (const id of due) {
+      const error = await this.inTurn(`backup ${id}`, () => this.backupPing(id, admins));
+      if (error) log.error(`Backup ping for alert ${id}`, error);
+    }
+  }
+
+  /** The admin list without people who left. Someone who can't be looked up stays on it. */
+  private async presentAdmins() {
+    const guild = this.client.guilds.cache.get(this.guildId)!;
+    const present: string[] = [];
+    for (const admin of this.store.get('admins')) {
+      const left = await guild.members.fetch({ user: admin, force: true }).then(() => false, error => error instanceof DiscordAPIError && error.code === 10007);
+      if (!left) present.push(admin);
+    }
+    return present;
+  }
+
+  private async backupPing(id: number, users: string[]) {
+    try {
+      await this.sendBackupPing(id, users);
+    } catch (error) {
+      if (!isGone(error)) throw error;
+      // Staff replaced the channel. Post the alert in the new one, so the ping has something to point at.
+      this.forgetPost(this.store.alert(id)!);
+      const problem = await this.post(id);
+      if (problem) throw problem;
+      await this.sendBackupPing(id, users);
+    }
+  }
+
+  private async sendBackupPing(id: number, users: string[]) {
+    // Another round may have done it while this one waited its turn.
+    if (!this.store.backupPingsDue().includes(id)) return;
+    const alert = this.store.alert(id)!;
+    const channel = await this.channel(alert.staffChannelId ?? this.store.get('staffChannelId'));
+    const roles = users.length ? [] : this.store.get('staffRoles');
+    await channel.send({
+      content: `⏰ Nobody has taken this high alert yet. ${[...users.map(user => `<@${user}>`), ...roles.map(role => `<@&${role}>`)].join(' ')}`,
+      allowedMentions: { parse: [], users, roles },
+      ...(alert.staffMessageId ? { reply: { messageReference: alert.staffMessageId, failIfNotExists: false } } : {}),
+      nonce: `backup-${id}`, enforceNonce: true,
+    });
+    this.store.backupPinged(id, this.now());
+  }
+
   /** Runs work with the same name one at a time, so an older update can't land last. Resolves to the error, if any. */
   private inTurn(name: string, work: () => Promise<void>): Promise<unknown> {
     const turn = (this.running.get(name) ?? Promise.resolve()).then(work).then(() => null, error => error ?? new Error()).finally(() => {
@@ -108,7 +165,9 @@ export class Alerts {
     const alert = this.store.alert(id);
     if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
-    const tellPeople = isNews && !alert.flaggedBy && !this.store.get('trial');
+    const trial = this.store.get('trial');
+    const tellPeople = isNews && !alert.flaggedBy && !trial;
+    if (isNews && trial && alert.level === 'high') this.store.backupPinged(id, this.now());
     if (tellPeople && this.telegram && alert.level === 'high' && !alert.telegram) this.store.queueTelegram(id, this.now());
     const roles = tellPeople ? this.rolesFor(alert.level) : [];
     const mentions = roles.map(role => `<@&${role}>`).join(' ');
@@ -124,8 +183,7 @@ export class Alerts {
         return this.store.synced(id, alert.level, this.changedSince(id, sent));
       } catch (error) {
         if (!isGone(error)) throw error;
-        this.deleted.set(id, alert.staffMessageId);
-        this.store.unpost(id);
+        this.forgetPost(alert);
         // The alert may have changed while Discord was answering, so start over.
         return this.write(id);
       }
@@ -136,6 +194,11 @@ export class Alerts {
     const sent = this.render(alert);
     const post = await channel.send({ ...sent, content: mentions || undefined, allowedMentions, nonce: `${id}-${this.deleted.get(id)?.slice(-16) ?? 'new'}`, enforceNonce: true });
     this.store.posted(id, channel.id, post.id, alert.level, this.changedSince(id, sent));
+  }
+
+  private forgetPost({ id, staffMessageId }: Alert) {
+    if (staffMessageId) this.deleted.set(id, staffMessageId);
+    this.store.unpost(id);
   }
 
   /** True when the alert changed while Discord was answering, so its post is already out of date. */
@@ -151,6 +214,8 @@ export class Alerts {
       const alert = this.store.alert(id);
       if (!this.telegram || alert?.telegram !== 'pending' || alert.telegramNextAt! > this.now()) return;
       if (alert.status === 'deleted' || this.store.get('trial')) return this.store.dropTelegram(id);
+      // Someone has it. If they hand it back, Telegram still hears that nobody does.
+      if (alert.status === 'claimed' && alert.escalatedAt) return;
       if (this.telegramOpensAt > this.now()) { working = false; return; }
       const failure = await this.telegram.send(this.telegramText(alert));
       // A refusal, such as a bad token, is quick and may be different for the next message.
@@ -173,7 +238,7 @@ export class Alerts {
     const names = [...new Set(copies.map(copy => `#${this.channelName(copy.channelId)}`))];
     const shown = names.length > 5 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
     return [
-      `🔴 High alert in ${listOf(shown)}`,
+      `${alert.escalatedAt ? '⏰ Nobody has taken this high alert yet, in' : '🔴 High alert in'} ${listOf(shown)}`,
       `Why: ${alert.reasons.map(reason => RULE_LABELS[reason.rule]).join(', ')}`,
       alert.staffMessageId ? messageLink(alert.staffChannelId!, alert.staffMessageId, this.guildId) : messageLink(copies[0].channelId, copies[0].messageId, this.guildId),
     ].join('\n');

@@ -275,7 +275,8 @@ CREATE TABLE alerts (
   telegram_tries   INTEGER NOT NULL DEFAULT 0,
   telegram_next_at INTEGER,
   high_since       INTEGER,                   -- when it became high; starts the 10 minutes
-  escalated_at     INTEGER,
+  escalated_at     INTEGER,                   -- when nobody had taken it in time
+  backup_pinged_at INTEGER,                   -- when the ping about that got through
   created_at       INTEGER NOT NULL,          -- Unix ms
   last_copy_at     INTEGER NOT NULL,
   CHECK ((status = 'deleted') = (deleted_by IS NOT NULL)),

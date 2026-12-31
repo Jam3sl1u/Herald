@@ -40,6 +40,8 @@ export async function startHerald<T extends object>(t: TestContext, prepare: (fa
     if (!expectErrors) assert.deepEqual(errors, [], 'Herald logged errors');
   });
   await world.bot.start();
+  // The first round of jobs starts by itself. Let it finish before a test changes the clock.
+  await world.bot.idle();
   return world;
 }
 
