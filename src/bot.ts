@@ -43,6 +43,8 @@ export class Bot {
     this.watcher = new Watcher(store, this.alerts, config.guildId, now);
     this.actions = new Actions(client, store, this.alerts, this.watcher, now);
     this.jobs = new Jobs({
+      // First, so jobs that wait for Discord can't delay it.
+      '30-day cleanup': () => this.alerts.expireOld(),
       'catching up': () => { if (this.guild) this.watcher.retryGap(this.guild); },
       'saving the time': () => this.saveTime(),
       'posting alerts': () => this.alerts.retry(),
@@ -77,6 +79,8 @@ export class Bot {
   /** Resolves once Herald is connected, has found its server and has registered its commands. */
   async start() {
     this.store.closeUnfinishedWarnings();
+    // Before signing in, so old text goes even when that fails. The posts are updated after it.
+    if (this.alerts.clearOld()) this.store.set('lastCleanup', 0);
     if (this.store.get('trial') && !this.store.get('trialSince')) this.store.set('trialSince', this.now());
     const ready = new Promise<void>(resolve => this.client.once(Events.ClientReady, () => resolve()));
     await this.client.login(this.config.token);

@@ -90,6 +90,8 @@ export class FakeDiscord {
   fail(method: string, path: RegExp, status: number, code: number, times = Infinity, { afterwards = false, body = /^/ } = {}) {
     this.failures.push({ method, path, status, code, times, afterwards, body });
   }
+  /** Ends every limit. */
+  unlimit() { this.limits.length = 0; }
   recover() { this.failures.length = 0; }
   sent(method: string, path: RegExp) { return this.requests.filter(r => r.method === method && path.test(r.path)); }
 

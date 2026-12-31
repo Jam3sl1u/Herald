@@ -23,7 +23,7 @@ export class Actions {
     if (action === 'cancel') return this.close(click, 'Canceled. Nothing was changed.');
     if (action === 'confirm-message') return this.flagAndDelete(click, id, about);
     const alert = this.store.alert(Number(id));
-    if (!alert) return this.tell(click, 'This alert has expired.');
+    if (!alert || alert.content === null) return this.tell(click, 'This alert has expired.');
     switch (action) {
       case 'claim': return this.claim(click, alert);
       case 'back': return this.handBack(click, alert);
@@ -49,7 +49,7 @@ export class Actions {
   /** Why a click didn't work, based on how the alert looks now. */
   private whyNot(id: number, userId: string) {
     const alert = this.store.alert(id);
-    if (!alert) return 'This alert has expired.';
+    if (!alert || alert.content === null) return 'This alert has expired.';
     if (alert.status === 'deleted') return `This message was already deleted by <@${alert.deletedBy}>.`;
     if (alert.status === 'open') return 'Nobody has this alert right now.';
     return alert.claimedBy === userId ? 'You already have this one.' : `<@${alert.claimedBy}> is already taking care of this.`;

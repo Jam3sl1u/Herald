@@ -14,6 +14,7 @@ const WARNING_RESULT = {
 };
 const DAY = 86_400_000;
 const SHOWN_TEXT = 2000;
+const KEEP_MS = 30 * DAY;
 const BACKUP_AFTER_MS = 10 * 60_000;
 
 /** "1 yr 11 mo", rounded down. */
@@ -86,6 +87,45 @@ export class Alerts {
     for (const id of this.store.unsynced()) errors.push(await this.post(id));
     const failed = errors.filter(Boolean);
     if (failed.length) log.error(`Posting ${plural(failed.length, 'alert')}`, failed[0]);
+  }
+
+  /** Clears the text of alerts older than 30 days. Returns how many there were. */
+  clearOld() {
+    const ids = this.store.expired(this.now() - KEEP_MS, false);
+    for (const id of ids) this.store.clear(id);
+    if (ids.length) this.store.emptyLog();
+    return ids.length;
+  }
+
+  /** Removes alerts older than 30 days, here and in the staff channel. Posts that can't be changed are tried again daily. */
+  expireOld() {
+    const now = this.now();
+    const retry = now - this.store.get('lastCleanup') >= DAY;
+    const ids = this.store.expired(now - KEEP_MS, retry);
+    // Text goes first, so a problem with Discord can't keep it here.
+    this.clearOld();
+    if (retry) this.store.set('lastCleanup', now);
+    // In the background, because Discord allows few edits at a time and the other jobs shouldn't wait.
+    void this.inTurn('cleanup', async () => {
+      for (const id of ids) {
+        const error = await this.inTurn(`post ${id}`, () => this.expire(id));
+        if (error) log.error(`Expiring alert ${id}`, error);
+      }
+      if (ids.length) this.store.emptyLog();
+    });
+  }
+
+  private async expire(id: number) {
+    const alert = this.store.alert(id);
+    if (alert?.staffMessageId) {
+      try {
+        const channel = await this.channel(alert.staffChannelId);
+        await channel.messages.edit(alert.staffMessageId, { content: 'Alert expired.', embeds: [], components: [] });
+      } catch (error) {
+        if (!isGone(error)) throw error;
+      }
+    }
+    this.store.remove(id);
   }
 
   /** Pings the admin list, and tells Telegram, about high alerts nobody took within 10 minutes. */
@@ -163,7 +203,7 @@ export class Alerts {
   private async write(id: number): Promise<void> {
     this.waiting.delete(id);
     const alert = this.store.alert(id);
-    if (!alert || (alert.level === 'low' && !alert.staffMessageId)) return;
+    if (!alert || alert.content === null || (alert.level === 'low' && !alert.staffMessageId)) return;
     const isNews = isHigher(alert.level, alert.pingedLevel ?? 'none');
     const trial = this.store.get('trial');
     const tellPeople = isNews && !alert.flaggedBy && !trial;
