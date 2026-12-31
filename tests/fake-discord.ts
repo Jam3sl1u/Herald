@@ -18,7 +18,7 @@ export type PostOptions = { at?: number; images?: string[]; mentions?: Member[];
 export type Member = { id: string; name: string; bot: boolean; roles: string[]; manageServer: boolean; joinedAt: number; left: boolean; dmsOff: boolean; dms: any[] };
 /** Something with buttons: a message, or Herald's private reply. */
 export type Shown = Interaction | any;
-type Failure = { method: string; path: RegExp; status: number; code: number; times: number; afterwards: boolean };
+type Failure = { method: string; path: RegExp; status: number; code: number; times: number; afterwards: boolean; body: RegExp };
 
 /** Like Discord's: so many requests per window. `denied` counts the ones that were refused. */
 type Limit = { method: string; path: RegExp; allowed: number; seconds: number; times: number; global: boolean; used: number; resetAt: number; denied: number };
@@ -79,8 +79,8 @@ export class FakeDiscord {
   id(at = Date.now()) { return String(((BigInt(Math.floor(at)) - EPOCH) << 22n) + (this.counter++ & 0x3fffffn)); }
 
   /** Makes matching requests fail, as Discord would. With `afterwards`, the request works but its answer is lost. */
-  fail(method: string, path: RegExp, status: number, code: number, times = Infinity, { afterwards = false } = {}) {
-    this.failures.push({ method, path, status, code, times, afterwards });
+  fail(method: string, path: RegExp, status: number, code: number, times = Infinity, { afterwards = false, body = /^/ } = {}) {
+    this.failures.push({ method, path, status, code, times, afterwards, body });
   }
   recover() { this.failures.length = 0; }
   sent(method: string, path: RegExp) { return this.requests.filter(r => r.method === method && path.test(r.path)); }
@@ -120,6 +120,14 @@ export class FakeDiscord {
   drop(code = 4009) { this.socket!.close(code); }
   /** Stops answering without closing the connection, like a network that went down. */
   freeze() { (this.socket as unknown as { _socket: Socket })._socket.pause(); }
+
+  /** Waits until Herald has received everything sent so far. */
+  delivered() {
+    return new Promise<void>(resolve => {
+      this.socket!.once('pong', () => resolve());
+      this.socket!.ping();
+    });
+  }
 
   private connect(socket: WebSocket) {
     this.socket = socket;
@@ -240,6 +248,26 @@ export class FakeDiscord {
     return message.id;
   }
 
+  private find(messageId: string) {
+    for (const channel of this.messages.values()) if (channel.has(messageId)) return channel.get(messageId);
+    throw new Error('No such message');
+  }
+  edit(messageId: string, content: string) {
+    const message = Object.assign(this.find(messageId), { content, edited_timestamp: new Date(this.now()).toISOString() });
+    this.dispatch('MESSAGE_UPDATE', this.live(message));
+  }
+  /** Deletes messages, as another person or bot would. */
+  remove(...messageIds: string[]) {
+    const channelId = this.find(messageIds[0]).channel_id;
+    for (const id of messageIds) this.messages.get(channelId)!.delete(id);
+    if (messageIds.length === 1) this.dispatch('MESSAGE_DELETE', { id: messageIds[0], channel_id: channelId, guild_id: GUILD_ID });
+    else this.dispatch('MESSAGE_DELETE_BULK', { ids: messageIds, channel_id: channelId, guild_id: GUILD_ID });
+  }
+  /** Discord also sends an update when a link's preview loads. */
+  preview(messageId: string) {
+    const message = Object.assign(this.find(messageId), { embeds: [{ type: 'link', url: 'https://example.com', title: 'Preview' }] });
+    this.dispatch('MESSAGE_UPDATE', this.live(message));
+  }
   /** Posts in a forum. Discord gives the first message the same ID as its thread. */
   forumPost(member: Member, forumId: string, title: string, content: string) {
     const id = this.thread(forumId, title);
@@ -350,7 +378,7 @@ export class FakeDiscord {
       res.writeHead(status, data === undefined ? {} : { 'content-type': 'application/json' });
       res.end(data === undefined ? undefined : JSON.stringify(data));
     };
-    const failure = this.failures.find(f => f.times > 0 && f.method === method && f.path.test(path));
+    const failure = this.failures.find(f => f.times > 0 && f.method === method && f.path.test(path) && f.body.test(text));
     if (failure) {
       failure.times--;
       if (failure.afterwards) this.route(method, path, body, url.searchParams);

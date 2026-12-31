@@ -25,6 +25,14 @@ export async function startHerald<T>(t: TestContext, prepare: (fake: FakeDiscord
   return { fake, store, bot, errors, ...world };
 }
 
+/** The alert posts in a channel. */
+export const alertsIn = (fake: FakeDiscord, staff: string) => fake.messagesIn(staff).filter(message => message.embeds.length);
+/** Waits for Herald to finish everything it has started. */
+export async function settled(fake: FakeDiscord, bot: Bot) {
+  await fake.delivered();
+  await bot.idle();
+}
+
 /** A ready-to-use server: two watched channels, a private staff channel, roles, and trial mode off. */
 export function watchedServer(t: TestContext, { trial = false, expectErrors = false, prepare = (_: FakeDiscord, __: Store) => {} } = {}) {
   return startHerald(t, (fake, store) => {
